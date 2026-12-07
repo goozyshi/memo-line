@@ -1,3 +1,5 @@
+export type RecordType = 'movie_tv' | 'music' | 'game' | 'book' | 'event';
+
 export type RecordStatus =
   | 'planned'
   | 'in_progress'
@@ -7,21 +9,20 @@ export type RecordStatus =
 
 export type Tier = 'S' | 'A' | 'B' | 'C' | 'D';
 
-export interface MovieMetadata {
-  media_kind?: 'movie' | 'tv' | 'anime' | 'doc';
+export interface RecordMetadata {
+  media_kind?: 'movie' | 'tv' | 'anime' | 'doc' | 'album' | 'track' | 'game' | 'book' | 'event';
   external_id?: string;
   original_title?: string;
   release_year?: number;
   creators?: string[];
   genres?: string[];
-  runtime_min?: number;
   platform?: string;
 }
 
 export interface TimelineRecord {
   id: string;
   user_id?: string;
-  type: string;
+  type: RecordType | string;
   title: string;
   status: RecordStatus;
   tier: Tier | null;
@@ -32,7 +33,7 @@ export interface TimelineRecord {
   notes: string | null;
   cover_url: string | null;
   cover_source?: 'external' | 'uploaded' | 'none';
-  metadata: MovieMetadata;
+  metadata: RecordMetadata;
   created_at?: string;
   updated_at?: string;
 }
@@ -50,76 +51,142 @@ export interface ShareLink {
   created_at: string;
 }
 
-export interface TmdbCandidate {
+export interface SearchCandidate {
   external_id: string;
+  type: RecordType;
   title: string;
-  original_title?: string;
-  media_kind: 'movie' | 'tv';
+  subtitle?: string;
+  media_kind?: RecordMetadata['media_kind'];
   release_year?: number;
   cover_url: string | null;
-  overview?: string;
+  creators?: string[];
 }
+
+export const RECORD_TYPES: { id: RecordType; label: string; placeholder: string }[] = [
+  { id: 'movie_tv', label: '影视', placeholder: '输入电影或剧集名搜索...' },
+  { id: 'music', label: '音乐', placeholder: '输入专辑或歌手名搜索...' },
+  { id: 'game', label: '游戏', placeholder: '输入游戏名搜索或直接记录...' },
+  { id: 'book', label: '书籍', placeholder: '输入书名或作者搜索...' },
+  { id: 'event', label: '事件', placeholder: '输入生活事件、旅行或课程...' },
+];
+
+export const RECORD_TYPE_LABEL: Record<string, string> = {
+  movie_tv: '影视',
+  music: '音乐',
+  game: '游戏',
+  book: '书籍',
+  event: '事件',
+};
+
+const TYPE_STATUS_LABELS: Record<RecordType, Record<RecordStatus, string>> = {
+  movie_tv: {
+    completed: '看完',
+    in_progress: '在看',
+    planned: '想看',
+    revisited: '二刷',
+    dropped: '弃了',
+  },
+  music: {
+    completed: '听完',
+    in_progress: '在听',
+    planned: '想听',
+    revisited: '常听',
+    dropped: '弃了',
+  },
+  game: {
+    completed: '通关',
+    in_progress: '在玩',
+    planned: '想玩',
+    revisited: '二周目',
+    dropped: '弃坑',
+  },
+  book: {
+    completed: '读完',
+    in_progress: '在读',
+    planned: '想读',
+    revisited: '重读',
+    dropped: '弃了',
+  },
+  event: {
+    completed: '完成',
+    in_progress: '进行中',
+    planned: '计划',
+    revisited: '重温',
+    dropped: '取消',
+  },
+};
 
 export const STATUS_META: Record<
   RecordStatus,
   { label: string; badgeClass: string }
 > = {
   completed: {
-    label: '看完',
-    badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+    label: '完成',
+    badgeClass: 'bg-[#34c759]/15 text-[#248a3d] dark:text-[#30d158]',
   },
   in_progress: {
-    label: '在看',
-    badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+    label: '进行中',
+    badgeClass: 'bg-[#0071e3]/15 text-[#0071e3] dark:text-[#0a84ff]',
   },
   planned: {
-    label: '想看',
-    badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+    label: '计划',
+    badgeClass: 'bg-[#ff9500]/15 text-[#b25000] dark:text-[#ff9f0a]',
   },
   revisited: {
-    label: '二刷',
-    badgeClass: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+    label: '重温',
+    badgeClass: 'bg-[#af52de]/15 text-[#8944ab] dark:text-[#bf5af2]',
   },
   dropped: {
     label: '弃了',
-    badgeClass: 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-400',
+    badgeClass: 'bg-[#8e8e93]/15 text-[#6e6e73] dark:text-[#98989d]',
   },
 };
 
+export function getStatusLabel(type: string, status: RecordStatus): string {
+  const dict = TYPE_STATUS_LABELS[type as RecordType];
+  return dict?.[status] ?? STATUS_META[status].label;
+}
+
 export const TIER_LIST: Tier[] = ['S', 'A', 'B', 'C', 'D'];
 
-export const TIER_META: Record<Tier, { label: string; pillClass: string }> = {
+export const TIER_META: Record<
+  Tier,
+  { label: string; pillClass: string; rowTint: string }
+> = {
   S: {
     label: 'S',
-    pillClass: 'bg-rose-500 text-white shadow-sm shadow-rose-500/20',
+    pillClass: 'bg-[#ff3b30] text-white',
+    rowTint: 'bg-[#ff3b30]/8 dark:bg-[#ff453a]/12',
   },
   A: {
     label: 'A',
-    pillClass: 'bg-orange-500 text-white shadow-sm shadow-orange-500/20',
+    pillClass: 'bg-[#ff9500] text-white',
+    rowTint: 'bg-[#ff9500]/8 dark:bg-[#ff9f0a]/12',
   },
   B: {
     label: 'B',
-    pillClass: 'bg-amber-500 text-white shadow-sm shadow-amber-500/20',
+    pillClass: 'bg-[#ffcc00] text-[#1d1d1f]',
+    rowTint: 'bg-[#ffcc00]/10 dark:bg-[#ffd60a]/12',
   },
   C: {
     label: 'C',
-    pillClass: 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/20',
+    pillClass: 'bg-[#34c759] text-white',
+    rowTint: 'bg-[#34c759]/8 dark:bg-[#30d158]/12',
   },
   D: {
     label: 'D',
-    pillClass: 'bg-slate-500 text-white shadow-sm shadow-slate-500/20',
+    pillClass: 'bg-[#8e8e93] text-white',
+    rowTint: 'bg-[#8e8e93]/8 dark:bg-[#8e8e93]/15',
   },
 };
 
 const GRADIENT_PALETTES = [
-  ['#4f46e5', '#06b6d4'],
-  ['#e11d48', '#f97316'],
-  ['#059669', '#14b8a6'],
-  ['#7c3aed', '#ec4899'],
-  ['#2563eb', '#6366f1'],
-  ['#d97706', '#eab308'],
-  ['#0f766e', '#0284c7'],
-  ['#be123c', '#9333ea'],
+  ['#0071e3', '#5ac8fa'],
+  ['#ff3b30', '#ff9500'],
+  ['#34c759', '#30b0c7'],
+  ['#af52de', '#ff2d55'],
+  ['#5856d6', '#007aff'],
+  ['#ff9500', '#ffcc00'],
 ];
 
 export function getTitleGradient(title: string): [string, string] {
