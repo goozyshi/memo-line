@@ -144,6 +144,56 @@ async function searchSteam(q: string): Promise<SearchCandidate[]> {
   }));
 }
 
+async function searchBangumiGames(q: string): Promise<SearchCandidate[]> {
+  const url = `https://api.bgm.tv/search/subject/${encodeURIComponent(q)}?type=4&responseGroup=small&max_results=6`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'MemoLine/1.0 (https://github.com/goozyshi/memo-line)' },
+    next: { revalidate: 3600 },
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+
+  return (data.list ?? []).map((item: {
+    id: number;
+    name?: string;
+    name_cn?: string;
+    air_date?: string;
+    images?: { large?: string; common?: string; medium?: string };
+  }) => {
+    const year = item.air_date ? Number(item.air_date.slice(0, 4)) : undefined;
+    return {
+      external_id: `bgm:game:${item.id}`,
+      type: 'game',
+      title: item.name_cn || item.name || '未命名',
+      subtitle: ['主机/全平台', Number.isFinite(year) ? year : null]
+        .filter(Boolean)
+        .join(' · '),
+      media_kind: 'game',
+      release_year: Number.isFinite(year) ? year : undefined,
+      cover_url: item.images?.common || item.images?.large || item.images?.medium || null,
+    };
+  });
+}
+
+async function searchGames(q: string): Promise<SearchCandidate[]> {
+  const [bgm, steam] = await Promise.allSettled([
+    searchBangumiGames(q),
+    searchSteam(q),
+  ]);
+  const merged: SearchCandidate[] = [];
+  const seen = new Set<string>();
+  for (const res of [bgm, steam]) {
+    if (res.status !== 'fulfilled') continue;
+    for (const item of res.value) {
+      const key = item.title.toLowerCase().replace(/\s+/g, '');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  return merged.slice(0, 10);
+}
+
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q')?.trim() ?? '';
   const type = (req.nextUrl.searchParams.get('type') as BuiltinRecordType) || 'movie_tv';
@@ -162,7 +212,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ results });
     }
     if (type === 'game') {
-      const results = await searchSteam(q);
+      const results = await searchGames(q);
       return NextResponse.json({ results });
     }
 

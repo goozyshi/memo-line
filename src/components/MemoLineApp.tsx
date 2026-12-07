@@ -86,9 +86,15 @@ export function MemoLineApp() {
     checkSession();
   }, [checkSession]);
 
+  const cycleTypeKeys = useMemo(
+    () => new Set(customTypes.filter((c) => c.is_cycle).map((c) => `custom:${c.id}`)),
+    [customTypes]
+  );
+
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     return records.filter((r) => {
+      if (viewMode === 'tier' && cycleTypeKeys.has(r.type)) return false;
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
       if (viewMode === 'timeline' && statusFilter !== 'all' && r.status !== statusFilter) {
         return false;
@@ -102,7 +108,7 @@ export function MemoLineApp() {
       }
       return true;
     });
-  }, [records, typeFilter, keyword, statusFilter, tierFilter, viewMode]);
+  }, [records, typeFilter, keyword, statusFilter, tierFilter, viewMode, cycleTypeKeys]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, TimelineRecord[]>();
@@ -234,7 +240,13 @@ export function MemoLineApp() {
                 type="button"
                 role="tab"
                 aria-selected={viewMode === tab.id}
-                onClick={() => setViewMode(tab.id)}
+                onClick={() => {
+                  setViewMode(tab.id);
+                  if (tab.id === 'tier' && (typeFilter === 'all' || cycleTypeKeys.has(typeFilter))) {
+                    const firstNonCycle = records.find((r) => !cycleTypeKeys.has(r.type))?.type;
+                    setTypeFilter(firstNonCycle ?? 'movie_tv');
+                  }
+                }}
                 className={`px-2.5 sm:px-3 py-1.5 rounded-[10px] text-xs font-medium transition ${
                   viewMode === tab.id
                     ? 'bg-white dark:bg-[#2c2c2e] text-[#1d1d1f] dark:text-white shadow-xs'
