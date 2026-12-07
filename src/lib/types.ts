@@ -1,4 +1,14 @@
-export type RecordType = 'movie_tv' | 'music' | 'game' | 'book' | 'event';
+export type BuiltinRecordType = 'movie_tv' | 'music' | 'game' | 'book' | 'event';
+export type RecordType = BuiltinRecordType | string;
+
+export interface CustomType {
+  id: string;
+  user_id?: string;
+  name: string;
+  color: string;
+  is_cycle: boolean;
+  created_at?: string;
+}
 
 export type RecordStatus =
   | 'planned'
@@ -22,7 +32,7 @@ export interface RecordMetadata {
 export interface TimelineRecord {
   id: string;
   user_id?: string;
-  type: RecordType | string;
+  type: RecordType;
   title: string;
   status: RecordStatus;
   tier: Tier | null;
@@ -53,7 +63,7 @@ export interface ShareLink {
 
 export interface SearchCandidate {
   external_id: string;
-  type: RecordType;
+  type: BuiltinRecordType;
   title: string;
   subtitle?: string;
   media_kind?: RecordMetadata['media_kind'];
@@ -62,12 +72,26 @@ export interface SearchCandidate {
   creators?: string[];
 }
 
-export const RECORD_TYPES: { id: RecordType; label: string; placeholder: string }[] = [
-  { id: 'movie_tv', label: '影视', placeholder: '输入电影或剧集名搜索...' },
-  { id: 'music', label: '音乐', placeholder: '输入专辑或歌手名搜索...' },
-  { id: 'game', label: '游戏', placeholder: '输入游戏名搜索或直接记录...' },
-  { id: 'book', label: '书籍', placeholder: '输入书名或作者搜索...' },
-  { id: 'event', label: '事件', placeholder: '输入生活事件、旅行或课程...' },
+export const RECORD_TYPES: {
+  id: BuiltinRecordType;
+  label: string;
+  placeholder: string;
+  color: string;
+}[] = [
+  { id: 'movie_tv', label: '影视', placeholder: '输入电影或剧集名搜索...', color: '#0071e3' },
+  { id: 'music', label: '音乐', placeholder: '输入专辑或歌手名搜索...', color: '#ff2d55' },
+  { id: 'game', label: '游戏', placeholder: '输入游戏名搜索（支持 Steam 中文）...', color: '#5856d6' },
+  { id: 'book', label: '书籍', placeholder: '输入书名或作者搜索...', color: '#ff9500' },
+  { id: 'event', label: '事件', placeholder: '输入生活事件、旅行或课程...', color: '#34c759' },
+];
+
+export const CUSTOM_TYPE_COLORS = [
+  { name: '玫瑰红', hex: '#ff2d55' },
+  { name: '珊瑚橙', hex: '#ff6b4a' },
+  { name: '琥珀黄', hex: '#ff9500' },
+  { name: '翡翠绿', hex: '#34c759' },
+  { name: '天空蓝', hex: '#0071e3' },
+  { name: '紫罗兰', hex: '#af52de' },
 ];
 
 export const RECORD_TYPE_LABEL: Record<string, string> = {
@@ -78,7 +102,7 @@ export const RECORD_TYPE_LABEL: Record<string, string> = {
   event: '事件',
 };
 
-const TYPE_STATUS_LABELS: Record<RecordType, Record<RecordStatus, string>> = {
+const TYPE_STATUS_LABELS: Record<BuiltinRecordType, Record<RecordStatus, string>> = {
   movie_tv: {
     completed: '看完',
     in_progress: '在看',
@@ -143,7 +167,7 @@ export const STATUS_META: Record<
 };
 
 export function getStatusLabel(type: string, status: RecordStatus): string {
-  const dict = TYPE_STATUS_LABELS[type as RecordType];
+  const dict = TYPE_STATUS_LABELS[type as BuiltinRecordType];
   return dict?.[status] ?? STATUS_META[status].label;
 }
 
@@ -203,4 +227,39 @@ export function getTodayISO(): string {
   const offset = now.getTimezoneOffset();
   const local = new Date(now.getTime() - offset * 60_000);
   return local.toISOString().slice(0, 10);
+}
+
+export function isBuiltinType(type: string): type is BuiltinRecordType {
+  return type in RECORD_TYPE_LABEL;
+}
+
+export function getTypeLabel(type: string, customTypes: CustomType[]): string {
+  if (RECORD_TYPE_LABEL[type]) return RECORD_TYPE_LABEL[type];
+  const found = customTypes.find((c) => `custom:${c.id}` === type);
+  return found?.name ?? '记录';
+}
+
+export function getTypeColor(type: string, customTypes: CustomType[]): string {
+  const builtin = RECORD_TYPES.find((t) => t.id === type);
+  if (builtin) return builtin.color;
+  const found = customTypes.find((c) => `custom:${c.id}` === type);
+  return found?.color ?? '#0071e3';
+}
+
+export function recordsToCsv(
+  records: TimelineRecord[],
+  customTypes: CustomType[]
+): string {
+  const header = ['标题', '分类', '状态', '评级', '日期', '标签', '备注'];
+  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const rows = records.map((r) => [
+    r.title,
+    getTypeLabel(r.type, customTypes),
+    getStatusLabel(r.type, r.status),
+    r.tier ?? '',
+    r.completed_at ?? '',
+    (r.tags ?? []).join(' '),
+    r.notes ?? '',
+  ]);
+  return '\uFEFF' + [header, ...rows].map((row) => row.map(escape).join(',')).join('\n');
 }

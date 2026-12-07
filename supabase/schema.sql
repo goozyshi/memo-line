@@ -211,3 +211,22 @@ $$;
 grant execute on function public.get_shared_content(text) to anon, authenticated;
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.records, public.collections, public.collection_items, public.share_links to authenticated;
+
+-- 4. 自定义分类表（如生理期/运动/习惯等）
+create table if not exists public.custom_types (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  color text not null default '#ff2d55',
+  is_cycle boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_custom_types_user on public.custom_types (user_id, created_at asc);
+
+alter table public.custom_types enable row level security;
+
+create policy "custom_types_owner_all" on public.custom_types
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+grant select, insert, update, delete on public.custom_types to authenticated;

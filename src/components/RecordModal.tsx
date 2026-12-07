@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Search, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ImagePlus, Search, Trash2, X } from 'lucide-react';
 import { Cover } from './Cover';
 import {
   RECORD_TYPES,
@@ -9,6 +9,8 @@ import {
   TIER_META,
   getStatusLabel,
   getTodayISO,
+  isBuiltinType,
+  type CustomType,
   type RecordStatus,
   type RecordType,
   type SearchCandidate,
@@ -20,6 +22,7 @@ interface RecordModalProps {
   open: boolean;
   initial?: TimelineRecord | null;
   defaultType?: RecordType;
+  customTypes: CustomType[];
   onClose: () => void;
   onSave: (payload: Omit<TimelineRecord, 'id'> & { id?: string }) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
@@ -33,19 +36,48 @@ const STATUS_KEYS: RecordStatus[] = [
   'dropped',
 ];
 
+async function compressImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const maxWidth = 280;
+      const scale = Math.min(1, maxWidth / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        reject(new Error('Canvas unavailable'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Image load failed'));
+    };
+    img.src = url;
+  });
+}
+
 export function RecordModal({
   open,
   initial,
   defaultType = 'movie_tv',
+  customTypes,
   onClose,
   onSave,
   onDelete,
 }: RecordModalProps) {
   const isEditing = Boolean(initial?.id);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [step, setStep] = useState<'search' | 'form'>(isEditing ? 'form' : 'search');
-  const [recordType, setRecordType] = useState<RecordType>(
-    (initial?.type as RecordType) ?? defaultType
-  );
+  const [recordType, setRecordType] = useState<RecordType>(initial?.type ?? defaultType);
   const [query, setQuery] = useState('');
   const [candidates, setCandidates] = useState<SearchCandidate[]>([]);
   const [searching, setSearching] = useState(false);
@@ -59,24 +91,32 @@ export function RecordModal({
   const [tagsInput, setTagsInput] = useState((initial?.tags ?? []).join(' '));
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [coverUrl, setCoverUrl] = useState<string | null>(initial?.cover_url ?? null);
+  const [coverSource, setCoverSource] = useState<'external' | 'uploaded' | 'none'>(
+    initial?.cover_source ?? 'none'
+  );
   const [metadata, setMetadata] = useState(initial?.metadata ?? {});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setStep(initial?.id ? 'form' : 'search');
-    setRecordType((initial?.type as RecordType) ?? defaultType);
+    const nextType = initial?.type ?? defaultType;
+    const matchedCustom = customTypes.find((c) => `custom:${c.id}` === nextType);
+    const shouldSkipSearch = Boolean(initial?.id) || Boolean(matchedCustom) || nextType === 'event';
+
+    setStep(shouldSkipSearch ? 'form' : 'search');
+    setRecordType(nextType);
     setQuery('');
     setCandidates([]);
-    setTitle(initial?.title ?? '');
+    setTitle(initial?.title ?? (matchedCustom ? matchedCustom.name : ''));
     setStatus(initial?.status ?? 'completed');
     setTier(initial?.tier ?? null);
     setCompletedAt(initial?.completed_at ?? getTodayISO());
     setTagsInput((initial?.tags ?? []).join(' '));
     setNotes(initial?.notes ?? '');
     setCoverUrl(initial?.cover_url ?? null);
+    setCoverSource(initial?.cover_source ?? (initial?.cover_url ? 'external' : 'none'));
     setMetadata(initial?.metadata ?? {});
-  }, [open, initial, defaultType]);
+  }, [open, initial, defaultType, customTypes]);
 
   useEffect(() => {
     if (!open) return;
@@ -90,7 +130,7 @@ export function RecordModal({
   useEffect(() => {
     if (!open || step !== 'search') return;
     const trimmed = query.trim();
-    if (!trimmed || recordType === 'event') {
+    if (!trimmed || !isBuiltinType(recordType) || recordType === 'event') {
       setCandidates([]);
       return;
     }
@@ -113,13 +153,13 @@ export function RecordModal({
 
   if (!open) return null;
 
-  const currentTypeMeta =
-    RECORD_TYPES.find((t) => t.id === recordType) ?? RECORD_TYPES[0];
+  const currentBuiltin = RECORD_TYPES.find((t) => t.id === recordType);
 
   function pickCandidate(c: SearchCandidate) {
     setRecordType(c.type);
     setTitle(c.title);
     setCoverUrl(c.cover_url);
+    setCoverSource(c.cover_url ? 'external' : 'none');
     setMetadata({
       media_kind: c.media_kind,
       external_id: c.external_id,
@@ -129,11 +169,26 @@ export function RecordModal({
     setStep('form');
   }
 
-  function startManual() {
-    setTitle(query.trim());
+  function startManual(prefillTitle?: string) {
+    setTitle(prefillTitle ?? query.trim());
     setCoverUrl(null);
+    setCoverSource('none');
     setMetadata({});
     setStep('form');
+  }
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setCoverUrl(dataUrl);
+      setCoverSource('uploaded');
+    } catch {
+      // Ignore invalid image files
+    } finally {
+      e.target.value = '';
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -156,7 +211,7 @@ export function RecordModal({
         tags,
         notes: notes.trim() || null,
         cover_url: coverUrl,
-        cover_source: coverUrl ? 'external' : 'none',
+        cover_source: coverUrl ? coverSource : 'none',
         metadata,
       });
       onClose();
@@ -201,6 +256,7 @@ export function RecordModal({
                   onClick={() => {
                     setRecordType(t.id);
                     setCandidates([]);
+                    if (t.id === 'event') startManual('');
                   }}
                   className={`min-h-[36px] px-3.5 rounded-full text-[13px] font-medium shrink-0 transition ${
                     recordType === t.id
@@ -211,6 +267,23 @@ export function RecordModal({
                   {t.label}
                 </button>
               ))}
+              {customTypes.map((ct) => (
+                <button
+                  key={ct.id}
+                  type="button"
+                  onClick={() => {
+                    setRecordType(`custom:${ct.id}`);
+                    startManual(ct.name);
+                  }}
+                  className="min-h-[36px] px-3.5 rounded-full text-[13px] font-medium shrink-0 bg-black/5 dark:bg-white/10 text-[#1d1d1f] dark:text-[#f5f5f7] inline-flex items-center gap-1.5"
+                >
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: ct.color }}
+                  />
+                  {ct.name}
+                </button>
+              ))}
             </div>
 
             <div className="relative">
@@ -219,7 +292,7 @@ export function RecordModal({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={currentTypeMeta.placeholder}
+                placeholder={currentBuiltin?.placeholder ?? '输入标题搜索...'}
                 className="w-full min-h-[44px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] pl-10 pr-4 text-[15px] outline-none focus:ring-2 focus:ring-[#0071e3]/40"
               />
             </div>
@@ -257,22 +330,49 @@ export function RecordModal({
 
             <button
               type="button"
-              onClick={startManual}
+              onClick={() => startManual()}
               className="w-full min-h-[44px] rounded-xl border border-dashed border-black/15 dark:border-white/20 text-sm text-[#1d1d1f] dark:text-[#f5f5f7] hover:bg-black/5 dark:hover:bg-white/5 transition"
             >
               {query.trim()
                 ? `直接记录《${query.trim()}》`
-                : `手动输入${currentTypeMeta.label}标题`}
+                : `手动输入${currentBuiltin?.label ?? ''}标题`}
             </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
             <div className="flex gap-3.5 items-start">
-              <Cover
-                title={title || 'M'}
-                coverUrl={coverUrl}
-                className={recordType === 'music' ? 'w-16 h-16' : 'w-14 h-20'}
-              />
+              <div className="flex flex-col items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="点击从相册选图更换封面"
+                  className="relative group rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3]"
+                >
+                  <Cover
+                    title={title || 'M'}
+                    coverUrl={coverUrl}
+                    className={recordType === 'music' ? 'w-16 h-16' : 'w-14 h-20'}
+                  />
+                  <span className="absolute inset-0 rounded-lg bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition">
+                    <ImagePlus className="w-4 h-4" />
+                  </span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-[11px] text-[#0071e3] dark:text-[#0a84ff]"
+                >
+                  换封面
+                </button>
+              </div>
+
               <div className="flex-1 space-y-2">
                 <input
                   required
@@ -284,13 +384,18 @@ export function RecordModal({
                 <div className="flex gap-2">
                   <select
                     value={recordType}
-                    onChange={(e) => setRecordType(e.target.value as RecordType)}
+                    onChange={(e) => setRecordType(e.target.value)}
                     aria-label="类型"
                     className="min-h-[36px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-2.5 text-xs outline-none"
                   >
                     {RECORD_TYPES.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.label}
+                      </option>
+                    ))}
+                    {customTypes.map((ct) => (
+                      <option key={ct.id} value={`custom:${ct.id}`}>
+                        {ct.name}
                       </option>
                     ))}
                   </select>

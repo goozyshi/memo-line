@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import type { RecordType, SearchCandidate } from '@/lib/types';
+import type { BuiltinRecordType, SearchCandidate } from '@/lib/types';
 
 function upgradeItunesArtwork(url?: string): string | null {
   if (!url) return null;
   return url.replace(/\d+x\d+bb/, '600x600bb');
 }
 
-async function searchItunes(q: string, entity: string, type: RecordType): Promise<SearchCandidate[]> {
+async function searchItunes(
+  q: string,
+  entity: string,
+  type: BuiltinRecordType
+): Promise<SearchCandidate[]> {
   const url = new URL('https://itunes.apple.com/search');
   url.searchParams.set('term', q);
   url.searchParams.set('entity', entity);
@@ -116,38 +120,33 @@ async function searchOpenLibrary(q: string): Promise<SearchCandidate[]> {
   }));
 }
 
-async function searchRawg(q: string, apiKey: string): Promise<SearchCandidate[]> {
-  const url = new URL('https://api.rawg.io/api/games');
-  url.searchParams.set('key', apiKey);
-  url.searchParams.set('search', q);
-  url.searchParams.set('page_size', '8');
+async function searchSteam(q: string): Promise<SearchCandidate[]> {
+  const url = new URL('https://store.steampowered.com/api/storesearch/');
+  url.searchParams.set('term', q);
+  url.searchParams.set('l', 'schinese');
+  url.searchParams.set('cc', 'CN');
 
   const res = await fetch(url.toString(), { next: { revalidate: 3600 } });
   if (!res.ok) return [];
   const data = await res.json();
 
-  return (data.results ?? []).map((g: {
+  return (data.items ?? []).slice(0, 8).map((item: {
     id: number;
     name: string;
-    released?: string;
-    background_image?: string | null;
-  }) => {
-    const year = g.released ? Number(g.released.slice(0, 4)) : undefined;
-    return {
-      external_id: `rawg:game:${g.id}`,
-      type: 'game',
-      title: g.name,
-      subtitle: Number.isFinite(year) ? `游戏 · ${year}` : '游戏',
-      media_kind: 'game',
-      release_year: Number.isFinite(year) ? year : undefined,
-      cover_url: g.background_image ?? null,
-    };
-  });
+    tiny_image?: string;
+  }) => ({
+    external_id: `steam:game:${item.id}`,
+    type: 'game',
+    title: item.name,
+    subtitle: 'Steam 游戏',
+    media_kind: 'game',
+    cover_url: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.id}/library_600x900.jpg`,
+  }));
 }
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q')?.trim() ?? '';
-  const type = (req.nextUrl.searchParams.get('type') as RecordType) || 'movie_tv';
+  const type = (req.nextUrl.searchParams.get('type') as BuiltinRecordType) || 'movie_tv';
 
   if (!q || type === 'event') {
     return NextResponse.json({ results: [] });
@@ -163,9 +162,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ results });
     }
     if (type === 'game') {
-      const rawgKey = process.env.RAWG_API_KEY?.trim();
-      if (!rawgKey) return NextResponse.json({ results: [] });
-      const results = await searchRawg(q, rawgKey);
+      const results = await searchSteam(q);
       return NextResponse.json({ results });
     }
 
