@@ -117,7 +117,7 @@ export function TierBoard({
 
             {/* 横向滑动作品陈列架 */}
             {!isEmpty && (
-              <div className="-mx-6 px-6 pt-1 pb-5 flex items-end gap-4 overflow-x-auto snap-x snap-mandatory">
+              <div className="no-scrollbar -mx-6 px-6 pt-1 pb-4 flex items-end gap-4 overflow-x-auto snap-x snap-mandatory">
                 {bucket.items.map((item) => {
                   const isPicked = quickPickId === item.id;
                   const aspectClass =
