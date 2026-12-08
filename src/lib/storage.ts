@@ -83,3 +83,87 @@ export async function deletePhotoFromStorage(publicUrl?: string | null): Promise
   const supabase = createClient();
   await supabase.storage.from('photo').remove([path]);
 }
+
+function toLocalISODate(ts: number): string | null {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return null;
+  const y = d.getFullYear();
+  if (y < 1990 || y > 2100) return null;
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function readAscii(view: DataView, start: number, len: number): string {
+  let out = '';
+  for (let i = 0; i < len && start + i < view.byteLength; i++) {
+    const code = view.getUint8(start + i);
+    if (code === 0) break;
+    out += String.fromCharCode(code);
+  }
+  return out;
+}
+
+function parseExifDateFromBuffer(buf: ArrayBuffer): string | null {
+  const view = new DataView(buf);
+  if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) return null;
+
+  let offset = 2;
+  while (offset + 4 < view.byteLength) {
+    const marker = view.getUint16(offset, false);
+    offset += 2;
+    if (marker === 0xffe1) {
+      if (readAscii(view, offset + 2, 4) !== 'Exif') return null;
+      const tiff = offset + 8;
+      const little = view.getUint16(tiff, false) === 0x4949;
+      const ifd0 = tiff + view.getUint32(tiff + 4, little);
+
+      const scanIfd = (ifdStart: number): { date: string | null; exifPtr: number | null } => {
+        if (ifdStart + 2 > view.byteLength) return { date: null, exifPtr: null };
+        const count = view.getUint16(ifdStart, little);
+        let date: string | null = null;
+        let exifPtr: number | null = null;
+        for (let i = 0; i < count; i++) {
+          const entry = ifdStart + 2 + i * 12;
+          if (entry + 12 > view.byteLength) break;
+          const tag = view.getUint16(entry, little);
+          if (tag === 0x8769) {
+            exifPtr = tiff + view.getUint32(entry + 8, little);
+          } else if (tag === 0x9003 || tag === 0x0132) {
+            const valOffset = tiff + view.getUint32(entry + 8, little);
+            const raw = readAscii(view, valOffset, 19);
+            const m = raw.match(/^(\d{4}):(\d{2}):(\d{2})/);
+            if (m) {
+              const iso = `${m[1]}-${m[2]}-${m[3]}`;
+              if (tag === 0x9003) return { date: iso, exifPtr };
+              date = iso;
+            }
+          }
+        }
+        return { date, exifPtr };
+      };
+
+      const first = scanIfd(ifd0);
+      if (first.exifPtr) {
+        const exif = scanIfd(first.exifPtr);
+        if (exif.date) return exif.date;
+      }
+      return first.date;
+    }
+    if ((marker & 0xff00) !== 0xff00) break;
+    offset += view.getUint16(offset, false);
+  }
+  return null;
+}
+
+/** 优先读取照片 EXIF 拍摄日期，兜底使用文件修改日期 */
+export async function extractPhotoDate(file: File): Promise<string | null> {
+  try {
+    const slice = await file.slice(0, 131072).arrayBuffer();
+    const exifDate = parseExifDateFromBuffer(slice);
+    if (exifDate) return exifDate;
+  } catch {
+    // Fallback to lastModified
+  }
+  return file.lastModified ? toLocalISODate(file.lastModified) : null;
+}

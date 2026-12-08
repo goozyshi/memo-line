@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Search, Trash2, X } from 'lucide-react';
 import { Cover } from './Cover';
-import { uploadPhotoToStorage } from '@/lib/storage';
+import { extractPhotoDate, uploadPhotoToStorage } from '@/lib/storage';
 import {
   RECORD_TYPES,
   TIER_LIST,
@@ -93,6 +93,8 @@ export function RecordModal({
   const [completedAt, setCompletedAt] = useState(
     initial?.completed_at ?? getTodayISO()
   );
+  const [dateTouched, setDateTouched] = useState(false);
+  const [photoDates, setPhotoDates] = useState<Record<string, string>>({});
   const [tagsInput, setTagsInput] = useState((initial?.tags ?? []).join(' '));
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [coverUrl, setCoverUrl] = useState<string | null>(initial?.cover_url ?? null);
@@ -124,6 +126,8 @@ export function RecordModal({
     setStatus(initial?.status ?? 'completed');
     setTier(initial?.tier ?? null);
     setCompletedAt(initial?.completed_at ?? getTodayISO());
+    setDateTouched(false);
+    setPhotoDates({});
     setTagsInput((initial?.tags ?? []).join(' '));
     setNotes(initial?.notes ?? '');
     setCoverUrl(initial?.cover_url ?? null);
@@ -203,27 +207,40 @@ export function RecordModal({
     setUploading(true);
     try {
       const maxEdge = recordType === 'photo' ? 2048 : 960;
-      const uploaded: string[] = [];
+      const uploaded: { url: string; date: string | null }[] = [];
       for (const file of files) {
+        const photoDate = await extractPhotoDate(file);
         try {
           const publicUrl = await uploadPhotoToStorage(file, userId, maxEdge);
-          uploaded.push(publicUrl);
+          uploaded.push({ url: publicUrl, date: photoDate });
         } catch {
           try {
             const dataUrl = await compressImageToDataUrl(file);
-            uploaded.push(dataUrl);
+            uploaded.push({ url: dataUrl, date: photoDate });
           } catch {
             // Skip invalid image
           }
         }
       }
       if (uploaded.length > 0) {
-        if (isPhotoMode && !isEditing) {
-          setPhotoUrls((prev) => [...prev, ...uploaded]);
-        } else {
-          setPhotoUrls([uploaded[0]]);
+        const urls = uploaded.map((u) => u.url);
+        const dateMap: Record<string, string> = {};
+        for (const u of uploaded) {
+          if (u.date) dateMap[u.url] = u.date;
         }
-        setCoverUrl(uploaded[0]);
+        setPhotoDates((prev) => ({ ...prev, ...dateMap }));
+
+        if (!isEditing && !dateTouched) {
+          const firstDate = uploaded.find((u) => u.date)?.date;
+          if (firstDate) setCompletedAt(firstDate);
+        }
+
+        if (isPhotoMode && !isEditing) {
+          setPhotoUrls((prev) => [...prev, ...urls]);
+        } else {
+          setPhotoUrls([urls[0]]);
+        }
+        setCoverUrl(urls[0]);
         setCoverSource('uploaded');
       }
     } finally {
@@ -244,18 +261,25 @@ export function RecordModal({
       setSaving(true);
       try {
         await onSaveMany(
-          photoUrls.map((url) => ({
-            type: 'photo',
-            title: finalTitle,
-            status: 'completed',
-            tier: null,
-            completed_at: completedAt || null,
-            tags: [],
-            notes: notes.trim() || null,
-            cover_url: url,
-            cover_source: 'uploaded',
-            metadata: {},
-          }))
+          photoUrls.map((url) => {
+            const itemDate =
+              (!dateTouched && photoDates[url]) || completedAt || null;
+            const itemTitle =
+              title.trim() ||
+              (itemDate || getTodayISO()).replace(/-/g, '.');
+            return {
+              type: 'photo',
+              title: itemTitle,
+              status: 'completed',
+              tier: null,
+              completed_at: itemDate,
+              tags: [],
+              notes: notes.trim() || null,
+              cover_url: url,
+              cover_source: 'uploaded',
+              metadata: {},
+            };
+          })
         );
         onClose();
       } finally {
@@ -464,7 +488,10 @@ export function RecordModal({
               <input
                 type="date"
                 value={completedAt}
-                onChange={(e) => setCompletedAt(e.target.value)}
+                onChange={(e) => {
+                  setCompletedAt(e.target.value);
+                  setDateTouched(true);
+                }}
                 className="min-h-[42px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3 text-xs outline-none"
               />
             </div>
@@ -574,7 +601,10 @@ export function RecordModal({
                   <input
                     type="date"
                     value={completedAt}
-                    onChange={(e) => setCompletedAt(e.target.value)}
+                    onChange={(e) => {
+                  setCompletedAt(e.target.value);
+                  setDateTouched(true);
+                }}
                     className="flex-1 min-h-[36px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3 text-xs outline-none"
                   />
                 </div>
