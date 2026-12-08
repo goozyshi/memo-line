@@ -62,26 +62,26 @@ export async function uploadPhotoToStorage(
   const supabase = createClient();
 
   const { error } = await supabase.storage
-    .from('photo')
+    .from('photos')
     .upload(filename, blob, { contentType: mime, upsert: false });
 
   if (error) {
     throw error;
   }
 
-  const { data } = supabase.storage.from('photo').getPublicUrl(filename);
+  const { data } = supabase.storage.from('photos').getPublicUrl(filename);
   return data.publicUrl;
 }
 
 export async function deletePhotoFromStorage(publicUrl?: string | null): Promise<void> {
   if (!publicUrl) return;
-  const marker = '/storage/v1/object/public/photo/';
+  const marker = '/storage/v1/object/public/photos/';
   const idx = publicUrl.indexOf(marker);
   if (idx === -1) return;
   const path = decodeURIComponent(publicUrl.slice(idx + marker.length).split('?')[0]);
   if (!path) return;
   const supabase = createClient();
-  await supabase.storage.from('photo').remove([path]);
+  await supabase.storage.from('photos').remove([path]);
 }
 
 function toLocalISODate(ts: number): string | null {
