@@ -142,7 +142,14 @@ begin
       )
     ) into v_result
     from public.records r
-    where r.id = v_link.target_id and r.user_id = v_link.user_id;
+    where r.id = v_link.target_id
+      and r.user_id = v_link.user_id
+      and not exists (
+        select 1 from public.custom_types ct
+        where ct.user_id = v_link.user_id
+          and ct.is_cycle = true
+          and r.type = 'custom:' || ct.id::text
+      );
 
     return v_result;
   end if;
@@ -202,17 +209,12 @@ begin
         )
         from public.records r
         where r.user_id = v_link.user_id
-          and (
-            (v_link.filter_type is not null and r.type = v_link.filter_type)
-            or (
-              v_link.filter_type is null
-              and not exists (
-                select 1 from public.custom_types ct
-                where ct.user_id = v_link.user_id
-                  and ct.is_cycle = true
-                  and r.type = 'custom:' || ct.id::text
-              )
-            )
+          and (v_link.filter_type is null or r.type = v_link.filter_type)
+          and not exists (
+            select 1 from public.custom_types ct
+            where ct.user_id = v_link.user_id
+              and ct.is_cycle = true
+              and r.type = 'custom:' || ct.id::text
           )
       ), '[]'::jsonb)
     ) into v_result;

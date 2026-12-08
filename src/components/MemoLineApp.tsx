@@ -414,18 +414,18 @@ export function MemoLineApp() {
                 : avatarInitial}
             </div>
             <div className="min-w-0">
-              <div className="text-[12px] font-bold tracking-[0.14em] uppercase truncate group-hover:text-[#002FA7] dark:group-hover:text-[#4C7DFF] transition-colors">
+              <div className="text-[12px] font-bold tracking-[0.14em] uppercase truncate text-[#111111] dark:text-[#F4F3EF]">
                 {visitingFriend
                   ? `${visitingFriend.display_name}'S ARCHIVE`
                   : displayName}
               </div>
-              <div className="text-[10px] tracking-[0.18em] uppercase text-[#767570] dark:text-[#8E8D88] mt-0.5">
+              <div className="text-[10px] tracking-[0.18em] uppercase text-[#5C5B57] dark:text-[#A1A09A] mt-0.5">
                 {[
                   visitingFriend ? 'VISITING' : null,
                   viewMode === 'tier'
                     ? 'TIER ARCHIVE'
                     : viewMode === 'stats'
-                      ? 'INDEX & STATS'
+                      ? 'REVIEW'
                       : viewMode === 'photos'
                         ? 'PHOTO WALL'
                         : 'GALLERY',
@@ -451,7 +451,7 @@ export function MemoLineApp() {
                 type="button"
                 onClick={() => openSearch()}
                 aria-label="搜索档案"
-                className="w-11 h-11 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+                className="min-w-[44px] min-h-[44px] p-3 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:opacity-65 transition-opacity"
               >
                 <Search className="w-[18px] h-[18px] stroke-[1.7]" />
               </button>
@@ -487,15 +487,15 @@ export function MemoLineApp() {
                     });
                   }}
                   aria-label="分享当前视图"
-                  className="w-11 h-11 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+                  className="min-w-[44px] min-h-[44px] p-3 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:opacity-65 transition-opacity"
                 >
                   <svg
-                    width="19"
-                    height="19"
+                    width="18"
+                    height="18"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="1.6"
+                    strokeWidth="1.65"
                     strokeLinecap="square"
                   >
                     <path d="M4 17V20H20V17" />
@@ -508,17 +508,18 @@ export function MemoLineApp() {
           )}
         </header>
 
-        {/* 三轨核心切换：时间线 / 照片 / 回顾（周期页隐藏） */}
+        {/* 视图切换 Tab：时间线 / 照片 / 节奏榜 / 回顾（周期页隐藏） */}
         {!cycleTypeKeys.has(typeFilter) && (
           <nav
             role="tablist"
-            aria-label="主导航"
-            className="flex items-center justify-center gap-8 px-6 pb-3"
+            aria-label="视图切换"
+            className="flex items-center justify-center gap-7 px-6 pb-3"
           >
             {(
               [
                 { id: 'gallery', label: '时间线' },
                 { id: 'photos', label: '照片' },
+                { id: 'tier', label: '节奏榜' },
                 { id: 'stats', label: '回顾' },
               ] as const
             ).map((tab) => {
@@ -533,11 +534,18 @@ export function MemoLineApp() {
                     setViewMode(tab.id);
                     if (tab.id === 'photos') {
                       setTypeFilter('photo');
+                    } else if (
+                      tab.id === 'tier' &&
+                      (typeFilter === 'photo' ||
+                        typeFilter === 'event' ||
+                        cycleTypeKeys.has(typeFilter))
+                    ) {
+                      setTypeFilter('all');
                     } else if (typeFilter === 'photo' || cycleTypeKeys.has(typeFilter)) {
                       setTypeFilter('all');
                     }
                   }}
-                  className={`relative min-h-[44px] px-1 flex items-center text-xs tracking-[0.18em] transition-colors motion-reduce:transition-none ${
+                  className={`relative min-h-[44px] px-1 flex items-center text-xs tracking-[0.16em] transition-colors motion-reduce:transition-none ${
                     active
                       ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
                       : 'text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
@@ -911,49 +919,19 @@ export function MemoLineApp() {
                   </div>
                 )}
 
-                {/* 视图切换 */}
-                <div className="space-y-2">
-                  <div className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
-                    视图
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: 'gallery', label: '画廊' },
-                        { id: 'photos', label: '照片墙' },
-                        { id: 'stats', label: '回顾' },
-                        { id: 'tier', label: '节奏榜' },
-                      ] as const
-                    ).map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => switchView(v.id)}
-                        className={`min-h-[40px] py-2.5 text-xs font-medium border transition-colors ${
-                          viewMode === v.id
-                            ? 'bg-[#111111] border-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:border-[#F4F3EF] dark:text-[#111111]'
-                            : 'border-black/12 dark:border-white/15'
-                        }`}
-                      >
-                        {v.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 快捷清单（想看 / 在追） */}
-                <div className="space-y-2">
+                {/* 快捷清单（浅灰底色精致 Tag） */}
+                <div className="space-y-2.5">
                   <div className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                     快捷清单
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         setDrawerOpen(false);
                         openSearch({ status: 'planned' });
                       }}
-                      className="min-h-[40px] py-2.5 text-xs font-medium border border-black/12 dark:border-white/15 hover:border-[#111111] dark:hover:border-white transition-colors"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-black/[0.05] dark:bg-white/[0.08] text-xs font-medium text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14] transition-colors"
                     >
                       想看 / 计划
                     </button>
@@ -963,14 +941,14 @@ export function MemoLineApp() {
                         setDrawerOpen(false);
                         openSearch({ status: 'in_progress' });
                       }}
-                      className="min-h-[40px] py-2.5 text-xs font-medium border border-black/12 dark:border-white/15 hover:border-[#111111] dark:hover:border-white transition-colors"
+                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-black/[0.05] dark:bg-white/[0.08] text-xs font-medium text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14] transition-colors"
                     >
                       在追 / 进行中
                     </button>
                   </div>
                 </div>
 
-                {/* 分类筛选 */}
+                {/* 分类筛选（极简 Tag 样式） */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
@@ -982,7 +960,7 @@ export function MemoLineApp() {
                         setDrawerOpen(false);
                         setCustomTypeOpen(true);
                       }}
-                      className="text-xs text-[#002FA7] dark:text-[#4C7DFF] font-medium py-1"
+                      className="text-xs text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF] font-medium py-1 transition-colors"
                     >
                       + 自定义
                     </button>
@@ -995,10 +973,10 @@ export function MemoLineApp() {
                         if (viewMode === 'photos') setViewMode('gallery');
                         setDrawerOpen(false);
                       }}
-                      className={`min-h-[36px] px-3 py-1.5 text-xs border transition-colors ${
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
                         typeFilter === 'all'
-                          ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
-                          : 'border-black/12 dark:border-white/15'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
                       }`}
                     >
                       全部
@@ -1013,10 +991,10 @@ export function MemoLineApp() {
                           else if (viewMode === 'photos') setViewMode('gallery');
                           setDrawerOpen(false);
                         }}
-                        className={`min-h-[36px] px-3 py-1.5 text-xs border transition-colors ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
                           typeFilter === t.id
-                            ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
-                            : 'border-black/12 dark:border-white/15'
+                            ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                            : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
                         }`}
                       >
                         {t.label}
@@ -1033,10 +1011,10 @@ export function MemoLineApp() {
                             if (viewMode === 'photos') setViewMode('gallery');
                             setDrawerOpen(false);
                           }}
-                          className={`min-h-[36px] px-3 py-1.5 text-xs border transition-colors ${
+                          className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
                             typeFilter === key
-                              ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
-                              : 'border-black/12 dark:border-white/15'
+                              ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                              : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
                           }`}
                         >
                           {ct.name}
