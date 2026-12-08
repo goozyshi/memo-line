@@ -177,13 +177,53 @@ async function searchBangumiBooks(q: string): Promise<SearchCandidate[]> {
   );
 }
 
+async function searchAppleBooks(q: string): Promise<SearchCandidate[]> {
+  const url = new URL('https://itunes.apple.com/search');
+  url.searchParams.set('term', q);
+  url.searchParams.set('entity', 'ebook');
+  url.searchParams.set('limit', '8');
+  url.searchParams.set('country', 'tw');
+  url.searchParams.set('lang', 'zh_cn');
+
+  const res = await fetch(url.toString(), { next: { revalidate: 3600 } });
+  if (!res.ok) return [];
+  const data = await res.json();
+
+  return (data.results ?? []).map(
+    (item: {
+      trackId: number;
+      trackName?: string;
+      artistName?: string;
+      releaseDate?: string;
+      artworkUrl100?: string;
+    }) => {
+      const year = item.releaseDate
+        ? Number(item.releaseDate.slice(0, 4))
+        : undefined;
+      return {
+        external_id: `apple-book:${item.trackId}`,
+        type: 'book' as const,
+        title: item.trackName || q,
+        subtitle: [item.artistName, year].filter(Boolean).join(' · '),
+        media_kind: 'book' as const,
+        release_year: year && !Number.isNaN(year) ? year : undefined,
+        cover_url: item.artworkUrl100
+          ? item.artworkUrl100.replace('100x100bb', '600x600bb')
+          : null,
+        creators: item.artistName ? [item.artistName] : undefined,
+      };
+    }
+  );
+}
+
 async function searchBooks(q: string): Promise<SearchCandidate[]> {
-  const [gbooks, bgm] = await Promise.all([
+  const [apple, gbooks, bgm] = await Promise.all([
+    searchAppleBooks(q).catch(() => []),
     searchGoogleBooks(q).catch(() => []),
     searchBangumiBooks(q).catch(() => []),
   ]);
 
-  let combined = [...gbooks, ...bgm];
+  let combined = [...apple, ...gbooks, ...bgm];
   if (combined.length < 3) {
     const ol = await searchOpenLibrary(q).catch(() => []);
     combined = [...combined, ...ol];
