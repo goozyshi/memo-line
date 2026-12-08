@@ -30,6 +30,7 @@ export function ShareModal({
   const [hideDate, setHideDate] = useState(false);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -37,28 +38,31 @@ export function ShareModal({
 
     async function loadExisting() {
       setLoading(true);
+      setError(null);
       const supabase = createClient();
-      let query = supabase
-        .from('share_links')
-        .select('*')
-        .eq('target_type', targetType)
-        .is('revoked_at', null)
-        .order('created_at', { ascending: false })
-        .limit(1);
+      const buildBase = () => {
+        let q = supabase
+          .from('share_links')
+          .select('*')
+          .eq('target_type', targetType)
+          .is('revoked_at', null)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        q = targetId ? q.eq('target_id', targetId) : q.is('target_id', null);
+        return q;
+      };
 
-      if (targetId) {
-        query = query.eq('target_id', targetId);
-      } else {
-        query = query.is('target_id', null);
+      let query = buildBase();
+      query = filterType
+        ? query.eq('filter_type', filterType)
+        : query.is('filter_type', null);
+
+      let { data, error: qErr } = await query;
+      if (qErr && qErr.message.includes('filter_type')) {
+        const fallback = await buildBase();
+        data = fallback.data;
+        qErr = fallback.error;
       }
-
-      if (filterType) {
-        query = query.eq('filter_type', filterType);
-      } else {
-        query = query.is('filter_type', null);
-      }
-
-      const { data } = await query;
       if (!active) return;
       const existing = (data?.[0] as ShareLink | undefined) ?? null;
       setLink(existing);
@@ -94,17 +98,19 @@ export function ShareModal({
 
   async function createOrUpdateShare() {
     setLoading(true);
+    setError(null);
     const supabase = createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
+      setError('请先登录');
       setLoading(false);
       return;
     }
 
     if (link) {
-      const { data } = await supabase
+      const { data, error: upErr } = await supabase
         .from('share_links')
         .update({
           hide_notes: hideNotes,
@@ -114,9 +120,10 @@ export function ShareModal({
         .eq('id', link.id)
         .select()
         .single();
-      if (data) setLink(data as ShareLink);
+      if (upErr) setError(upErr.message);
+      else if (data) setLink(data as ShareLink);
     } else {
-      const { data } = await supabase
+      let { data, error: insErr } = await supabase
         .from('share_links')
         .insert({
           user_id: user.id,
@@ -129,7 +136,26 @@ export function ShareModal({
         })
         .select()
         .single();
-      if (data) setLink(data as ShareLink);
+
+      if (insErr && insErr.message.includes('filter_type')) {
+        const retry = await supabase
+          .from('share_links')
+          .insert({
+            user_id: user.id,
+            target_type: targetType,
+            target_id: targetId,
+            hide_notes: hideNotes,
+            hide_tier: hideTier,
+            hide_date: hideDate,
+          })
+          .select()
+          .single();
+        data = retry.data;
+        insErr = retry.error;
+      }
+
+      if (insErr) setError(insErr.message);
+      else if (data) setLink(data as ShareLink);
     }
     setLoading(false);
   }
@@ -216,6 +242,10 @@ export function ShareModal({
             />
           </label>
         </div>
+
+        {error && (
+          <p className="text-xs text-[#ff3b30] leading-relaxed">{error}</p>
+        )}
 
         {link ? (
           <div className="space-y-4">
