@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, LogOut, Search, X } from 'lucide-react';
+import { Download, LogOut, Pencil, Search, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
@@ -582,52 +582,79 @@ export function MemoLineApp() {
           </div>
         )}
 
-        {/* 点击海报展开的沉浸详情浮层 */}
+        {/* 点击海报展开的杂志级底部详情抽屉 */}
         {inspectItem && (
           <div
             onClick={(e) => {
               if (e.target === e.currentTarget) setInspectItem(null);
             }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md"
           >
-            <div className="w-full max-w-md bg-[#F7F6F2] dark:bg-[#111113] px-6 pt-6 pb-10 space-y-5">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-[11px] tracking-[0.16em] uppercase text-[#767570] dark:text-[#8E8D88]">
-                    {[
-                      inspectItem.completed_at?.slice(0, 4),
-                      getTypeLabel(inspectItem.type, customTypes),
-                      getStatusLabel(inspectItem.type, inspectItem.status),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                  <h3 className="mt-1 text-2xl font-bold tracking-[-0.03em]">
-                    {inspectItem.title}
-                  </h3>
+            <div className="relative w-full max-w-md rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] px-7 pt-5 pb-[calc(2.25rem+env(safe-area-inset-bottom))] shadow-2xl">
+              <div className="flex items-center justify-between">
+                <div className="w-8" />
+                <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />
+                <button
+                  type="button"
+                  onClick={() => setInspectItem(null)}
+                  aria-label="关闭"
+                  className="w-8 h-8 flex items-center justify-center text-[#767570] hover:text-[#111111] dark:hover:text-white transition-colors"
+                >
+                  <X className="w-4 h-4 stroke-[1.5]" />
+                </button>
+              </div>
+
+              {/* 居中巨幅封面 */}
+              <div className="mt-5 flex justify-center">
+                <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
+                  <Cover
+                    title={inspectItem.title}
+                    coverUrl={inspectItem.cover_url}
+                    recordType={inspectItem.type}
+                    categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
+                    gallery
+                    className={
+                      inspectItem.type === 'music'
+                        ? 'w-52 aspect-square'
+                        : 'w-44 aspect-[2/3]'
+                    }
+                  />
                 </div>
-                {inspectItem.tier && (
-                  <span className="text-3xl font-black tracking-tighter text-[#002FA7] dark:text-[#4C7DFF]">
-                    {inspectItem.tier}
-                  </span>
-                )}
+              </div>
+
+              {/* 衬线大标题 + 极简大写副信息 */}
+              <div className="mt-7 text-center space-y-2.5">
+                <h3 className="font-serif text-[28px] leading-[1.15] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF]">
+                  {inspectItem.title}
+                </h3>
+                <p className="text-[10px] tracking-[0.22em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                  {[
+                    inspectItem.tier ? `TIER ${inspectItem.tier}` : null,
+                    inspectItem.completed_at?.slice(0, 4),
+                    getTypeLabel(inspectItem.type, customTypes),
+                    getStatusLabel(inspectItem.type, inspectItem.status),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
               </div>
 
               {inspectItem.notes && (
-                <p className="text-[15px] leading-relaxed text-[#3A3A38] dark:text-[#C8C7C2] whitespace-pre-wrap">
+                <p className="mt-5 text-center text-[14px] leading-relaxed text-[#4A4945] dark:text-[#B5B4AE] max-w-xs mx-auto whitespace-pre-wrap">
                   {inspectItem.notes}
                 </p>
               )}
 
               {inspectItem.tags && inspectItem.tags.length > 0 && (
-                <div className="flex flex-wrap gap-2 text-xs text-[#767570] dark:text-[#8E8D88]">
+                <div className="mt-4 flex flex-wrap justify-center gap-2 text-[11px] tracking-[0.06em] text-[#8E8D88]">
                   {inspectItem.tags.map((t) => (
                     <span key={t}>#{t}</span>
                   ))}
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-2 pt-2">
+              {/* 底部极简操作：图标 + 文字，大面积留白 */}
+              <div className="mt-9 flex items-center justify-center gap-12">
                 <button
                   type="button"
                   onClick={() => {
@@ -636,9 +663,10 @@ export function MemoLineApp() {
                     setEditing(target);
                     setModalOpen(true);
                   }}
-                  className="py-3 bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#0B0B0C] text-xs tracking-[0.16em] uppercase font-medium"
+                  className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
                 >
-                  编辑
+                  <Pencil className="w-3.5 h-3.5 stroke-[1.6]" />
+                  Edit
                 </button>
                 <button
                   type="button"
@@ -651,16 +679,22 @@ export function MemoLineApp() {
                       label: target.title,
                     });
                   }}
-                  className="py-3 border border-[#111111]/15 dark:border-white/15 text-xs tracking-[0.16em] uppercase"
+                  className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
                 >
-                  分享
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInspectItem(null)}
-                  className="py-3 border border-[#111111]/15 dark:border-white/15 text-xs tracking-[0.16em] uppercase text-[#767570]"
-                >
-                  关闭
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="square"
+                  >
+                    <path d="M4 17V20H20V17" />
+                    <path d="M12 15V4" />
+                    <path d="M7 9L12 4L17 9" />
+                  </svg>
+                  Share
                 </button>
               </div>
             </div>

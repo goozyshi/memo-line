@@ -3,10 +3,9 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { Cover } from '@/components/Cover';
 import {
-  STATUS_META,
-  TIER_META,
+  RECORD_TYPE_LABEL,
+  getStatusLabel,
   type RecordStatus,
-  type Tier,
   type TimelineRecord,
 } from '@/lib/types';
 
@@ -25,8 +24,8 @@ export default function SharedPage({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center text-sm text-[#6e6e73] dark:text-[#98989d]">
-          加载分享内容...
+        <div className="min-h-screen flex items-center justify-center bg-[#F2F0EB] dark:bg-[#0B0B0C] text-xs tracking-[0.22em] uppercase text-[#767570]">
+          Loading
         </div>
       }
     >
@@ -47,16 +46,19 @@ async function SharedContent({
 
   if (!payload) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-6 text-center">
-        <h1 className="text-lg font-semibold">该分享已失效或设为私密</h1>
-        <p className="mt-2 text-sm text-[#6e6e73] dark:text-[#98989d]">
-          链接可能已被作者撤销。
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F2F0EB] dark:bg-[#0B0B0C] px-6 text-center">
+        <p className="text-[11px] tracking-[0.22em] uppercase text-[#767570]">
+          Archive Unavailable
         </p>
+        <h1 className="mt-2 font-serif text-2xl text-[#111111] dark:text-[#F4F3EF]">
+          该藏品已设为私密或失效
+        </h1>
         <Link
           href="/"
-          className="mt-6 inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#0071e3] text-white text-sm font-medium"
+          className="mt-8 inline-flex items-center gap-1.5 text-xs tracking-[0.18em] uppercase text-[#111111]/70 dark:text-white/70 hover:text-[#111111] dark:hover:text-white transition-colors"
         >
-          进入 Memo Line
+          <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7]" />
+          trace-line
         </Link>
       </div>
     );
@@ -64,66 +66,70 @@ async function SharedContent({
 
   if (payload.target_type === 'item' && payload.item) {
     const item = payload.item;
+    const year = item.completed_at?.slice(0, 4);
+    const typeLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
+    const statusLabel = getStatusLabel(item.type, item.status as RecordStatus);
+    const metaLine = [year, typeLabel, statusLabel].filter(Boolean).join(' · ');
+
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 py-12">
-        <article className="w-full max-w-md rounded-3xl bg-white dark:bg-[#1c1c1e] p-6 shadow-sm border border-black/5 dark:border-white/10">
-          <div className="flex gap-4 items-start">
+      <div className="min-h-screen flex items-center justify-center bg-[#ECEAE4] dark:bg-[#080809] px-5 py-10">
+        {/* 4:5 艺术展明信片 */}
+        <article className="relative w-full max-w-[380px] aspect-[4/5] bg-[#F7F6F2] dark:bg-[#121214] shadow-[0_24px_60px_rgba(0,0,0,0.12)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden">
+          {/* 上半部分：大面积高清封面 + 轻微底部遮罩 */}
+          <div className="relative h-[58%] w-full overflow-hidden bg-[#161618]">
             <Cover
               title={item.title}
               coverUrl={item.cover_url}
-              className="w-20 h-28 rounded-xl"
+              recordType={item.type}
+              categoryLabel={typeLabel}
+              gallery
+              className="w-full h-full"
             />
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-semibold tracking-tight leading-snug">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/25 to-transparent"
+            />
+          </div>
+
+          {/* 下半部分：杂志级留白排版 */}
+          <div className="relative flex-1 px-7 py-6 flex flex-col justify-between overflow-hidden">
+            {/* 巨大细体半透明评级水印 */}
+            {item.tier && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute -right-2 -bottom-5 font-serif font-light text-[132px] leading-none text-black/[0.06] dark:text-white/[0.07]"
+              >
+                {item.tier}
+              </span>
+            )}
+
+            <div className="relative z-10 space-y-2">
+              <p className="text-[10px] tracking-[0.2em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                {metaLine}
+              </p>
+              <h1 className="font-serif text-[28px] leading-[1.15] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF] line-clamp-2">
                 {item.title}
               </h1>
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                {item.tier && (
-                  <span
-                    className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${TIER_META[item.tier as Tier].pillClass}`}
-                  >
-                    {item.tier} 级
-                  </span>
-                )}
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_META[item.status as RecordStatus].badgeClass}`}
-                >
-                  {STATUS_META[item.status as RecordStatus].label}
-                </span>
-              </div>
-              {item.completed_at && (
-                <p className="mt-2.5 text-xs text-[#6e6e73] dark:text-[#98989d]">
-                  {item.completed_at}
+              {item.notes && (
+                <p className="pt-1.5 text-[13px] leading-relaxed text-[#4A4945] dark:text-[#B5B4AE] line-clamp-3">
+                  {item.notes}
                 </p>
               )}
             </div>
+
+            <footer className="relative z-10 flex items-center justify-between pt-4">
+              <span className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                {item.tier ? `TIER ${item.tier}` : ''}
+              </span>
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#111111]/65 dark:text-white/65 hover:text-[#111111] dark:hover:text-white transition-colors"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#4C7DFF]" />
+                trace-line
+              </Link>
+            </footer>
           </div>
-
-          {item.notes && (
-            <p className="mt-5 text-[15px] leading-relaxed text-[#1d1d1f] dark:text-[#f5f5f7] whitespace-pre-wrap">
-              {item.notes}
-            </p>
-          )}
-
-          {item.tags && item.tags.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {item.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-xs text-[#6e6e73] dark:text-[#aeaeb2]"
-                >
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <footer className="mt-6 pt-4 border-t border-black/5 dark:border-white/10 flex items-center justify-between text-xs text-[#6e6e73] dark:text-[#98989d]">
-            <span>Memo Line</span>
-            <Link href="/" className="text-[#0071e3] dark:text-[#0a84ff] font-medium">
-              创建我的时间线
-            </Link>
-          </footer>
         </article>
       </div>
     );
@@ -132,61 +138,60 @@ async function SharedContent({
   const items = payload.items ?? [];
   const heading =
     payload.target_type === 'collection'
-      ? payload.collection?.name ?? '共享清单'
-      : '时间线分享';
+      ? payload.collection?.name ?? 'COLLECTION'
+      : 'ARCHIVE';
 
   return (
-    <div className="min-h-screen pb-16">
-      <header className="sticky top-0 z-20 bg-[#f5f5f7]/80 dark:bg-black/80 backdrop-blur-xl border-b border-black/5 dark:border-white/10">
-        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-          <h1 className="font-semibold tracking-tight">{heading}</h1>
-          <span className="text-xs text-[#6e6e73] dark:text-[#98989d]">
-            {items.length} 条记录
-          </span>
-        </div>
-      </header>
-
-      <main className="max-w-2xl mx-auto px-4 pt-6 space-y-3">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white dark:bg-[#1c1c1e] border border-black/5 dark:border-white/10"
-          >
-            <Cover
-              title={item.title}
-              coverUrl={item.cover_url}
-              className="w-12 h-16"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h2 className="font-medium text-[15px] truncate">{item.title}</h2>
-                {item.tier && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold leading-none ${TIER_META[item.tier as Tier].pillClass}`}
-                  >
-                    {item.tier}
-                  </span>
-                )}
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_META[item.status as RecordStatus].badgeClass}`}
-                >
-                  {STATUS_META[item.status as RecordStatus].label}
-                </span>
-              </div>
-              {item.notes && (
-                <p className="mt-1 text-sm text-[#6e6e73] dark:text-[#aeaeb2] line-clamp-2">
-                  {item.notes}
-                </p>
-              )}
-              {item.completed_at && (
-                <p className="mt-1.5 text-xs text-[#6e6e73] dark:text-[#98989d]">
-                  {item.completed_at}
-                </p>
-              )}
-            </div>
+    <div className="min-h-screen bg-[#F7F6F2] text-[#111111] dark:bg-[#0B0B0C] dark:text-[#F4F3EF] pb-20">
+      <div className="mx-auto max-w-md px-6">
+        <header className="py-6 flex items-center justify-between border-b border-black/[0.08] dark:border-white/[0.10]">
+          <div>
+            <h1 className="text-xs font-bold tracking-[0.18em] uppercase">
+              {heading}
+            </h1>
+            <p className="mt-0.5 text-[10px] tracking-[0.18em] uppercase text-[#767570]">
+              {String(items.length).padStart(2, '0')} ITEMS
+            </p>
           </div>
-        ))}
-      </main>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#111111]/65 dark:text-white/65"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#4C7DFF]" />
+            trace-line
+          </Link>
+        </header>
+
+        <main className="pt-8 grid grid-cols-2 gap-x-5 gap-y-10 items-start">
+          {items.map((item, idx) => {
+            const typeLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
+            return (
+              <article key={item.id} className={idx % 2 === 1 ? 'mt-8' : ''}>
+                <Cover
+                  title={item.title}
+                  coverUrl={item.cover_url}
+                  recordType={item.type}
+                  categoryLabel={typeLabel}
+                  gallery
+                  className={
+                    item.type === 'music' ? 'w-full aspect-square' : 'w-full aspect-[2/3]'
+                  }
+                />
+                <div className="mt-3 space-y-0.5">
+                  <h2 className="font-serif text-[17px] leading-snug truncate">
+                    {item.title}
+                  </h2>
+                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                    {[item.completed_at?.slice(0, 4), typeLabel, item.tier ? `TIER ${item.tier}` : null]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
+        </main>
+      </div>
     </div>
   );
 }
