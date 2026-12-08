@@ -90,6 +90,119 @@ async function searchTmdb(q: string, apiKey: string): Promise<SearchCandidate[]>
     });
 }
 
+async function searchGoogleBooks(q: string): Promise<SearchCandidate[]> {
+  const url = new URL('https://www.googleapis.com/books/v1/volumes');
+  url.searchParams.set('q', q);
+  url.searchParams.set('maxResults', '8');
+  url.searchParams.set('printType', 'books');
+
+  const res = await fetch(url.toString(), { next: { revalidate: 3600 } });
+  if (!res.ok) return [];
+  const data = await res.json();
+
+  return (data.items ?? []).map(
+    (item: {
+      id: string;
+      volumeInfo?: {
+        title?: string;
+        authors?: string[];
+        publishedDate?: string;
+        imageLinks?: { thumbnail?: string; smallThumbnail?: string };
+      };
+    }) => {
+      const info = item.volumeInfo ?? {};
+      const year = info.publishedDate
+        ? Number(info.publishedDate.slice(0, 4))
+        : undefined;
+      const rawCover =
+        info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || null;
+      const cover = rawCover
+        ? rawCover.replace(/^http:\/\//, 'https://').replace(/&edge=curl/g, '')
+        : null;
+      return {
+        external_id: `gbooks:${item.id}`,
+        type: 'book' as const,
+        title: info.title || q,
+        subtitle: [info.authors?.[0], year].filter(Boolean).join(' · '),
+        media_kind: 'book' as const,
+        release_year: year && !Number.isNaN(year) ? year : undefined,
+        cover_url: cover,
+        creators: info.authors?.slice(0, 2),
+      };
+    }
+  );
+}
+
+async function searchBangumiBooks(q: string): Promise<SearchCandidate[]> {
+  const res = await fetch('https://api.bgm.tv/v0/search/subjects?limit=6', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'memo-line/1.0 (https://github.com/goozyshi/memo-line)',
+    },
+    body: JSON.stringify({
+      keyword: q,
+      filter: { type: [1] },
+    }),
+    next: { revalidate: 3600 },
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+
+  return (data.data ?? []).map(
+    (item: {
+      id: number;
+      name: string;
+      name_cn?: string;
+      date?: string;
+      images?: { common?: string; large?: string; medium?: string };
+    }) => {
+      const year = item.date ? Number(item.date.slice(0, 4)) : undefined;
+      return {
+        external_id: `bgm-book:${item.id}`,
+        type: 'book' as const,
+        title: item.name_cn || item.name,
+        subtitle: [item.name_cn ? item.name : null, year]
+          .filter(Boolean)
+          .join(' · '),
+        media_kind: 'book' as const,
+        release_year: year && !Number.isNaN(year) ? year : undefined,
+        cover_url:
+          item.images?.common ||
+          item.images?.large ||
+          item.images?.medium ||
+          null,
+      };
+    }
+  );
+}
+
+async function searchBooks(q: string): Promise<SearchCandidate[]> {
+  const [gbooks, bgm] = await Promise.all([
+    searchGoogleBooks(q).catch(() => []),
+    searchBangumiBooks(q).catch(() => []),
+  ]);
+
+  let combined = [...gbooks, ...bgm];
+  if (combined.length < 3) {
+    const ol = await searchOpenLibrary(q).catch(() => []);
+    combined = [...combined, ...ol];
+  }
+
+  // 优先展示有封面的结果，按标题去重
+  combined.sort((a, b) => Number(Boolean(b.cover_url)) - Number(Boolean(a.cover_url)));
+  const seen = new Set<string>();
+  const deduped: SearchCandidate[] = [];
+  for (const item of combined) {
+    const key = item.title.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+    if (deduped.length >= 10) break;
+  }
+  return deduped;
+}
+
 async function searchOpenLibrary(q: string): Promise<SearchCandidate[]> {
   const url = new URL('https://openlibrary.org/search.json');
   url.searchParams.set('q', q);
@@ -215,7 +328,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ results });
     }
     if (type === 'book') {
-      const results = await searchOpenLibrary(q);
+      const results = await searchBooks(q);
       return NextResponse.json({ results });
     }
     if (type === 'game') {
