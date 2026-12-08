@@ -763,6 +763,12 @@ export function MemoLineApp() {
                 if (cycleTypeKeys.has(typeFilter)) {
                   setQuickCycleNote('');
                   setQuickCycleOpen(true);
+                } else if (viewMode === 'photos') {
+                  setModalDefaultType('photo');
+                  setModalOpen(true);
+                } else if (typeFilter !== 'all') {
+                  setModalDefaultType(typeFilter);
+                  setModalOpen(true);
                 } else {
                   setTrackPickerOpen(true);
                 }

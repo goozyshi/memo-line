@@ -316,12 +316,22 @@ export function RecordModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4"
+      className={`fixed inset-0 z-50 flex justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4 ${
+        step === 'search'
+          ? 'items-start sm:items-center pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-4'
+          : 'items-end sm:items-center'
+      }`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#F7F6F2] dark:bg-[#121214] border border-black/[0.06] dark:border-white/[0.08] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div
+        className={`w-full max-w-lg bg-[#F7F6F2] dark:bg-[#121214] border border-black/[0.06] dark:border-white/[0.08] flex flex-col overflow-hidden shadow-2xl ${
+          step === 'search'
+            ? 'rounded-[24px] mx-2 sm:mx-0 max-h-[82dvh] sm:max-h-[85vh]'
+            : 'rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh]'
+        }`}
+      >
         <div className="flex items-center justify-between px-6 pt-4 pb-2">
           <div className="w-11" />
           <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" />
