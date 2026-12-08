@@ -317,104 +317,97 @@ export function RecordModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-        <div className="sm:hidden flex justify-center pt-2.5">
-          <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />
-        </div>
-
-        <div className="flex items-center justify-between px-5 py-3 border-b border-black/6 dark:border-white/10">
-          <h2 className="text-[17px] font-semibold tracking-tight">
-            {isEditing ? '编辑记录' : step === 'search' ? '记一笔' : '完善记录'}
-          </h2>
+      <div className="w-full max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#F7F6F2] dark:bg-[#121214] border border-black/[0.06] dark:border-white/[0.08] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="flex items-center justify-between px-6 pt-4 pb-2">
+          <div className="w-8" />
+          <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" />
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-[#6e6e73] dark:text-[#98989d] hover:bg-black/5 dark:hover:bg-white/10"
+            className="w-8 h-8 -mr-1 flex items-center justify-center text-[#767570] hover:text-[#111111] dark:hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 stroke-[1.5]" />
           </button>
         </div>
 
+        <div className="px-6 pb-4">
+          <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+            {isEditing ? 'EDIT ARCHIVE' : step === 'search' ? 'MEDIA SEARCH' : 'ARCHIVE ENTRY'}
+          </p>
+          <h2 className="font-serif text-2xl tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF] mt-0.5">
+            {isEditing ? '编辑记录' : step === 'search' ? '搜寻作品' : '完善记录'}
+          </h2>
+        </div>
+
         {step === 'search' ? (
-          <div className="p-5 space-y-4 overflow-y-auto">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {RECORD_TYPES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setRecordType(t.id);
-                    setCandidates([]);
-                    if (t.id === 'event' || t.id === 'photo') startManual('');
-                  }}
-                  className={`min-h-[36px] px-3.5 rounded-full text-[13px] font-medium shrink-0 transition ${
-                    recordType === t.id
-                      ? 'bg-[#0071e3] dark:bg-[#0a84ff] text-white'
-                      : 'bg-black/5 dark:bg-white/10 text-[#1d1d1f] dark:text-[#f5f5f7]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-              {customTypes.map((ct) => (
-                <button
-                  key={ct.id}
-                  type="button"
-                  onClick={() => {
-                    setRecordType(`custom:${ct.id}`);
-                    startManual(ct.name);
-                  }}
-                  className="min-h-[36px] px-3.5 rounded-full text-[13px] font-medium shrink-0 bg-black/5 dark:bg-white/10 text-[#1d1d1f] dark:text-[#f5f5f7] inline-flex items-center gap-1.5"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: ct.color }}
-                  />
-                  {ct.name}
-                </button>
-              ))}
+          <div className="px-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] space-y-5 overflow-y-auto">
+            {/* 极简下划线媒体切换：仅展示 4 个媒体分类，零胶囊零滚动条 */}
+            <div className="flex items-center gap-6 border-b border-black/[0.08] dark:border-white/[0.08] overflow-x-auto no-scrollbar">
+              {RECORD_TYPES.filter((t) =>
+                ['movie_tv', 'book', 'game', 'music'].includes(t.id)
+              ).map((t) => {
+                const active = recordType === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setRecordType(t.id);
+                      setCandidates([]);
+                    }}
+                    className={`relative pb-2.5 text-xs tracking-[0.14em] shrink-0 transition-colors ${
+                      active
+                        ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
+                        : 'text-[#8E8D88] hover:text-[#3A3A38] dark:hover:text-[#C8C7C2]'
+                    }`}
+                  >
+                    {t.label}
+                    {active && (
+                      <span className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#111111] dark:bg-[#F4F3EF]" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-[#6e6e73] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#8E8D88] absolute left-0 top-1/2 -translate-y-1/2" />
               <input
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={currentBuiltin?.placeholder ?? '输入标题搜索...'}
-                className="w-full min-h-[44px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] pl-10 pr-4 text-[15px] outline-none focus:ring-2 focus:ring-[#0071e3]/40"
+                className="w-full py-2.5 pl-6 pr-2 bg-transparent border-b border-black/15 dark:border-white/15 text-[15px] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
               />
             </div>
 
             {searching && (
-              <p className="text-xs text-[#6e6e73] dark:text-[#98989d] px-1">
-                搜索中...
-              </p>
+              <p className="text-xs text-[#8E8D88]">搜索中...</p>
             )}
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               {candidates.map((c) => (
                 <button
                   key={c.external_id}
                   type="button"
                   onClick={() => pickCandidate(c)}
-                  className="w-full flex items-center gap-3 p-2 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 text-left transition"
+                  className="w-full flex items-center gap-3.5 py-2 px-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] text-left transition"
                 >
                   <Cover
                     title={c.title}
                     coverUrl={c.cover_url}
-                    className={c.type === 'music' ? 'w-12 h-12' : 'w-10 h-14'}
+                    className={c.type === 'music' ? 'w-11 h-11' : 'w-9 h-13'}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium text-[15px] truncate">{c.title}</div>
+                    <div className="font-medium text-sm truncate">{c.title}</div>
                     {c.subtitle && (
-                      <div className="text-xs text-[#6e6e73] dark:text-[#98989d] mt-0.5 truncate">
+                      <div className="text-[11px] text-[#8E8D88] mt-0.5 truncate">
                         {c.subtitle}
                       </div>
                     )}
@@ -426,11 +419,11 @@ export function RecordModal({
             <button
               type="button"
               onClick={() => startManual()}
-              className="w-full min-h-[44px] rounded-xl border border-dashed border-black/15 dark:border-white/20 text-sm text-[#1d1d1f] dark:text-[#f5f5f7] hover:bg-black/5 dark:hover:bg-white/5 transition"
+              className="w-full py-3 text-xs tracking-[0.16em] uppercase text-[#767570] hover:text-[#111111] dark:hover:text-[#F4F3EF] border-t border-black/[0.06] dark:border-white/[0.08] transition-colors"
             >
               {query.trim()
-                ? `直接记录《${query.trim()}》`
-                : `手动输入${currentBuiltin?.label ?? ''}标题`}
+                ? `直接记录《${query.trim()}》 →`
+                : `手动输入${currentBuiltin?.label ?? ''}标题 →`}
             </button>
           </div>
         ) : isPhotoMode ? (
