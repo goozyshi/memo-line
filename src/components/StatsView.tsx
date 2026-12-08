@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import {
+  RECORD_TYPE_LABEL,
   TIER_LIST,
-  TIER_META,
   type CustomType,
   type TimelineRecord,
 } from '@/lib/types';
@@ -15,12 +15,58 @@ interface StatsViewProps {
   onSelectRecord: (record: TimelineRecord) => void;
 }
 
-type PeriodMode = 'week' | 'month' | 'year';
+type FilterKey = 'all' | 'movie_tv' | 'book' | 'game';
+
+interface Palette {
+  label: string;
+  levels: [string, string, string, string];
+  textAccent: string;
+}
+
+const PALETTES: Record<FilterKey, Palette> = {
+  all: {
+    label: '全部',
+    // 浅米 -> 暖沙 -> 焦糖 -> 深琥珀
+    levels: ['#EADBC2', '#D9A86C', '#B86B2B', '#6E340C'],
+    textAccent: '#9A541C',
+  },
+  movie_tv: {
+    label: '影视',
+    // 冰蓝 -> 矢车菊 -> 靛蓝 -> 克莱因深蓝
+    levels: ['#CEDAF6', '#7A9BE8', '#2C56C4', '#002FA7'],
+    textAccent: '#002FA7',
+  },
+  book: {
+    label: '书籍',
+    // 裸粉 -> 陶土 -> 砖红 -> 深勃艮第
+    levels: ['#F0D6CE', '#DB8E7A', '#B44B34', '#6E1F14'],
+    textAccent: '#9E3824',
+  },
+  game: {
+    label: '游戏',
+    // 浅薰衣草 -> 柔紫 -> 深靛 -> 午夜紫
+    levels: ['#DCD9F6', '#948BD9', '#574CB8', '#2C2273'],
+    textAccent: '#483DA3',
+  },
+};
+
+const FILTER_KEYS: FilterKey[] = ['all', 'movie_tv', 'book', 'game'];
 
 function toLocalISO(d: Date): string {
   const offset = d.getTimezoneOffset();
   const local = new Date(d.getTime() - offset * 60_000);
   return local.toISOString().slice(0, 10);
+}
+
+function getDotColor(count: number, palette: Palette, customAccent?: string): string | undefined {
+  if (count <= 0) return undefined;
+  if (customAccent) {
+    return customAccent;
+  }
+  if (count === 1) return palette.levels[0];
+  if (count === 2) return palette.levels[1];
+  if (count === 3) return palette.levels[2];
+  return palette.levels[3];
 }
 
 export function StatsView({
@@ -29,12 +75,20 @@ export function StatsView({
   activeCustomType,
   onSelectRecord,
 }: StatsViewProps) {
-  const [period, setPeriod] = useState<PeriodMode>('month');
+  const [filter, setFilter] = useState<FilterKey>('all');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+
+  const isCycleMode = Boolean(activeCustomType?.is_cycle);
+  const currentYear = new Date().getFullYear();
+
+  const scopedRecords = useMemo(() => {
+    if (isCycleMode || filter === 'all') return records;
+    return records.filter((r) => r.type === filter);
+  }, [records, filter, isCycleMode]);
 
   const dayMap = useMemo(() => {
     const map = new Map<string, TimelineRecord[]>();
-    for (const r of records) {
+    for (const r of scopedRecords) {
       const key = r.completed_at || r.created_at?.slice(0, 10);
       if (!key) continue;
       const list = map.get(key) ?? [];
@@ -42,21 +96,36 @@ export function StatsView({
       map.set(key, list);
     }
     return map;
-  }, [records]);
+  }, [scopedRecords]);
 
-  const heatmapWeeks = useMemo(() => {
+  // 52 周 × 7 天 Dot Matrix
+  const { weeks, monthLabels } = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const totalDays = 18 * 7;
+
+    const totalWeeks = 52;
     const start = new Date(today);
-    start.setDate(today.getDate() - (totalDays - 1));
-    const startWeekday = (start.getDay() + 6) % 7;
+    start.setDate(today.getDate() - (totalWeeks * 7 - 1));
+    const startWeekday = (start.getDay() + 6) % 7; // Monday = 0
     start.setDate(start.getDate() - startWeekday);
 
-    const weeks: { date: string; count: number }[][] = [];
+    const weekList: { date: string; count: number }[][] = [];
+    const labels: { weekIndex: number; text: string }[] = [];
+    let lastMonth = -1;
+
     const cursor = new Date(start);
+    let wIdx = 0;
     while (cursor <= today) {
       const week: { date: string; count: number }[] = [];
+      const firstDayMonth = cursor.getMonth();
+      if (firstDayMonth !== lastMonth) {
+        labels.push({
+          weekIndex: wIdx,
+          text: `${firstDayMonth + 1}月`,
+        });
+        lastMonth = firstDayMonth;
+      }
+
       for (let i = 0; i < 7; i++) {
         const iso = toLocalISO(cursor);
         const inRange = cursor <= today;
@@ -66,13 +135,49 @@ export function StatsView({
         });
         cursor.setDate(cursor.getDate() + 1);
       }
-      weeks.push(week);
+      weekList.push(week);
+      wIdx += 1;
     }
-    return weeks;
+
+    return { weeks: weekList, monthLabels: labels };
   }, [dayMap]);
 
+  // 年度极简核心统计
+  const summary = useMemo(() => {
+    const yearPrefix = `${currentYear}-`;
+    let yearCount = 0;
+    const activeDaySet = new Set<string>();
+    const typeCounts = new Map<string, number>();
+
+    for (const r of scopedRecords) {
+      const dateKey = r.completed_at || r.created_at?.slice(0, 10) || '';
+      if (dateKey.startsWith(yearPrefix)) {
+        yearCount += 1;
+        activeDaySet.add(dateKey);
+      }
+      typeCounts.set(r.type, (typeCounts.get(r.type) ?? 0) + 1);
+    }
+
+    let topType: string | null = null;
+    let topCount = 0;
+    for (const [t, c] of typeCounts.entries()) {
+      if (c > topCount) {
+        topCount = c;
+        topType = t;
+      }
+    }
+
+    return {
+      yearCount,
+      activeDays: activeDaySet.size,
+      topTypeLabel: topType
+        ? (RECORD_TYPE_LABEL[topType] ?? activeCustomType?.name ?? '记录')
+        : '—',
+    };
+  }, [scopedRecords, currentYear, activeCustomType]);
+
   const cycleStats = useMemo(() => {
-    if (!activeCustomType?.is_cycle) return null;
+    if (!isCycleMode) return null;
     const dates = Array.from(
       new Set(
         records
@@ -101,154 +206,271 @@ export function StatsView({
       avgDays: Math.round(sum / (dates.length - 1)),
       daysSinceLast,
     };
-  }, [records, activeCustomType]);
+  }, [records, isCycleMode]);
 
-  const periodData = useMemo(() => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-
-    if (period === 'week') {
-      const dayOfWeek = (now.getDay() + 6) % 7;
-      const monday = new Date(now);
-      monday.setDate(now.getDate() - dayOfWeek);
-      const labels = ['一', '二', '三', '四', '五', '六', '日'];
-      const bars = labels.map((label, idx) => {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + idx);
-        const iso = toLocalISO(d);
-        return { label, count: dayMap.get(iso)?.length ?? 0 };
-      });
-      return {
-        bars,
-        total: bars.reduce((s, b) => s + b.count, 0),
-        activeDays: bars.filter((b) => b.count > 0).length,
-      };
+  const tierStats = useMemo(() => {
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const r of scopedRecords) {
+      if (!r.tier) continue;
+      counts[r.tier] = (counts[r.tier] ?? 0) + 1;
+      total += 1;
     }
-
-    if (period === 'month') {
-      const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
-      const buckets = [0, 0, 0, 0, 0];
-      let activeDays = 0;
-      for (const [iso, list] of dayMap.entries()) {
-        if (!iso.startsWith(prefix)) continue;
-        activeDays += 1;
-        const dayNum = Number(iso.slice(8, 10));
-        const idx = Math.min(4, Math.floor((dayNum - 1) / 7));
-        buckets[idx] += list.length;
-      }
-      const bars = buckets.map((count, i) => ({ label: `第${i + 1}周`, count }));
-      return {
-        bars,
-        total: buckets.reduce((s, c) => s + c, 0),
-        activeDays,
-      };
-    }
-
-    const prefix = `${year}-`;
-    const buckets = Array(12).fill(0) as number[];
-    let activeDays = 0;
-    for (const [iso, list] of dayMap.entries()) {
-      if (!iso.startsWith(prefix)) continue;
-      activeDays += 1;
-      const mIdx = Number(iso.slice(5, 7)) - 1;
-      if (mIdx >= 0 && mIdx < 12) buckets[mIdx] += list.length;
-    }
-    const bars = buckets.map((count, i) => ({ label: `${i + 1}月`, count }));
-    return {
-      bars,
-      total: buckets.reduce((s, c) => s + c, 0),
-      activeDays,
-    };
-  }, [period, dayMap]);
-
-  const maxBar = Math.max(1, ...periodData.bars.map((b) => b.count));
-
-  const tierCounts = useMemo(() => {
-    const counts = TIER_LIST.map((t) => ({
-      tier: t,
-      count: records.filter((r) => r.tier === t).length,
-    }));
-    const total = counts.reduce((s, c) => s + c.count, 0);
     return { counts, total };
-  }, [records]);
+  }, [scopedRecords]);
 
-  const selectedRecords = selectedDay ? dayMap.get(selectedDay) ?? [] : [];
+  const palette = PALETTES[filter];
+  const selectedRecords = selectedDay ? (dayMap.get(selectedDay) ?? []) : [];
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">热力图</h2>
-          <span className="text-xs text-[#6e6e73] dark:text-[#98989d]">
-            近 18 周 · 共 {records.length} 条
-          </span>
-        </div>
+    <div className="space-y-12 pb-8">
+      {/* 顶部极简大数字（Minimal Stats） */}
+      <section className="space-y-6">
+        <div className="flex items-end justify-between gap-4 border-b border-black/[0.07] dark:border-white/[0.08] pb-6">
+          <div>
+            <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+              {currentYear} ARCHIVE IMPRINT
+            </p>
+            <div className="mt-2 flex items-baseline gap-2.5">
+              <span
+                className="font-serif text-6xl sm:text-7xl tracking-[-0.04em] leading-none"
+                style={{ color: isCycleMode ? accentColor : palette.textAccent }}
+              >
+                {summary.yearCount}
+              </span>
+              <span className="text-xs tracking-[0.14em] text-[#767570] dark:text-[#8E8D88]">
+                次印记
+              </span>
+            </div>
+          </div>
 
-        <div className="overflow-x-auto pb-1">
-          <div className="inline-flex gap-1">
-            {heatmapWeeks.map((week, wi) => (
-              <div key={wi} className="flex flex-col gap-1">
-                {week.map((cell) => {
-                  if (cell.count < 0) {
-                    return <div key={cell.date} className="w-3.5 h-3.5" />;
-                  }
-                  const opacity =
-                    cell.count === 0
-                      ? 0
-                      : cell.count === 1
-                        ? 0.35
-                        : cell.count === 2
-                          ? 0.65
-                          : 1;
-                  const isSelected = selectedDay === cell.date;
-                  return (
-                    <button
-                      key={cell.date}
-                      type="button"
-                      onClick={() =>
-                        setSelectedDay(isSelected ? null : cell.date)
-                      }
-                      title={`${cell.date}：${cell.count} 条`}
-                      className={`w-3.5 h-3.5 rounded-[4px] transition ${
-                        isSelected
-                          ? 'ring-2 ring-[#1d1d1f] dark:ring-white'
-                          : ''
-                      } ${
-                        cell.count === 0
-                          ? 'bg-black/[0.06] dark:bg-white/[0.08]'
-                          : ''
-                      }`}
-                      style={
-                        cell.count > 0
-                          ? { backgroundColor: accentColor, opacity }
-                          : undefined
-                      }
-                    />
-                  );
-                })}
-              </div>
-            ))}
+          <div className="text-right space-y-2">
+            {isCycleMode && cycleStats ? (
+              <>
+                <div>
+                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                    距上次
+                  </p>
+                  <p className="font-serif text-2xl leading-tight">
+                    {cycleStats.daysSinceLast ?? '—'}
+                    <span className="text-xs ml-0.5 text-[#8E8D88]">天</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                    平均周期
+                  </p>
+                  <p className="text-sm font-medium text-[#3A3A38] dark:text-[#C8C7C2]">
+                    {cycleStats.avgDays ? `${cycleStats.avgDays} 天` : '—'}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                    活跃天数
+                  </p>
+                  <p className="font-serif text-2xl leading-tight">
+                    {summary.activeDays}
+                    <span className="text-xs ml-0.5 text-[#8E8D88]">天</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                    最常记录
+                  </p>
+                  <p className="text-sm font-medium text-[#3A3A38] dark:text-[#C8C7C2]">
+                    {summary.topTypeLabel}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
-        {selectedDay && (
-          <div className="pt-2 border-t border-black/6 dark:border-white/10 space-y-1.5">
-            <div className="text-xs font-medium text-[#6e6e73] dark:text-[#98989d]">
-              {selectedDay}（{selectedRecords.length} 条）
-            </div>
-            {selectedRecords.length === 0 ? (
-              <p className="text-xs text-[#6e6e73] dark:text-[#98989d]">当天无记录</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {selectedRecords.map((r) => (
+        {/* 分类切换（Multi-type Filter） */}
+        {!isCycleMode && (
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-5">
+              {FILTER_KEYS.map((key) => {
+                const active = filter === key;
+                return (
                   <button
-                    key={r.id}
+                    key={key}
                     type="button"
-                    onClick={() => onSelectRecord(r)}
-                    className="px-2.5 py-1 rounded-lg bg-[#f5f5f7] dark:bg-[#2c2c2e] text-xs font-medium hover:opacity-80"
+                    onClick={() => {
+                      setFilter(key);
+                      setSelectedDay(null);
+                    }}
+                    className={`relative pb-1.5 text-xs tracking-[0.14em] transition-colors ${
+                      active
+                        ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
+                        : 'text-[#8E8D88] hover:text-[#3A3A38] dark:hover:text-[#C8C7C2]'
+                    }`}
                   >
-                    {r.title}
+                    {PALETTES[key].label}
+                    {active && (
+                      <span
+                        className="absolute left-0 right-0 bottom-0 h-[1.5px] rounded-full"
+                        style={{ backgroundColor: PALETTES[key].textAccent }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 图例 */}
+            <div className="hidden sm:flex items-center gap-1.5 text-[10px] text-[#8E8D88]">
+              <span>少</span>
+              <span className="w-2 h-2 rounded-full bg-black/[0.06] dark:bg-white/[0.07]" />
+              {palette.levels.map((hex) => (
+                <span
+                  key={hex}
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+              <span>多</span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 52 周圆点矩阵（Dot Matrix / 时间温度计） */}
+      <section className="space-y-4">
+        <div className="overflow-x-auto no-scrollbar pb-2">
+          <div className="inline-block min-w-max">
+            {/* 月份刻度 */}
+            <div className="relative h-4 mb-2 ml-6">
+              {monthLabels.map((m) => (
+                <span
+                  key={`${m.weekIndex}-${m.text}`}
+                  style={{ left: `${m.weekIndex * 14}px` }}
+                  className="absolute top-0 text-[9px] tracking-[0.06em] text-[#8E8D88]"
+                >
+                  {m.text}
+                </span>
+              ))}
+            </div>
+
+            <div className="flex items-start gap-2">
+              {/* 星期刻度 */}
+              <div className="grid grid-rows-7 gap-[4px] text-[9px] leading-[10px] text-[#8E8D88]/80 pr-1 select-none">
+                <span>一</span>
+                <span />
+                <span>三</span>
+                <span />
+                <span>五</span>
+                <span />
+                <span>日</span>
+              </div>
+
+              {/* 52 周圆点矩阵 */}
+              <div className="flex gap-[4px]">
+                {weeks.map((week, wIdx) => (
+                  <div key={wIdx} className="grid grid-rows-7 gap-[4px]">
+                    {week.map((cell) => {
+                      if (cell.count < 0) {
+                        return <div key={cell.date} className="w-[10px] h-[10px]" />;
+                      }
+                      const isSelected = selectedDay === cell.date;
+                      const dotColor = getDotColor(
+                        cell.count,
+                        palette,
+                        isCycleMode ? accentColor : undefined
+                      );
+
+                      return (
+                        <button
+                          key={cell.date}
+                          type="button"
+                          title={`${cell.date} · ${cell.count} 条记录`}
+                          onClick={() =>
+                            setSelectedDay(isSelected ? null : cell.date)
+                          }
+                          style={{
+                            backgroundColor: dotColor,
+                            opacity:
+                              isCycleMode && cell.count > 0
+                                ? Math.min(1, 0.35 + cell.count * 0.25)
+                                : 1,
+                          }}
+                          className={`w-[10px] h-[10px] rounded-full transition-transform duration-200 ${
+                            cell.count === 0
+                              ? 'bg-black/[0.055] dark:bg-white/[0.065]'
+                              : 'hover:scale-125'
+                          } ${
+                            isSelected
+                              ? 'ring-2 ring-offset-2 ring-[#111111] dark:ring-[#F4F3EF] dark:ring-offset-[#0B0B0C] scale-125'
+                              : ''
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 移动端图例 */}
+        {!isCycleMode && (
+          <div className="flex sm:hidden items-center justify-end gap-1.5 text-[10px] text-[#8E8D88]">
+            <span>少</span>
+            <span className="w-2 h-2 rounded-full bg-black/[0.06] dark:bg-white/[0.07]" />
+            {palette.levels.map((hex) => (
+              <span
+                key={hex}
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+            <span>多</span>
+          </div>
+        )}
+
+        {/* 点击圆点后展开当日极简印记 */}
+        {selectedDay && (
+          <div className="pt-4 border-t border-black/[0.07] dark:border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                {selectedDay} · {selectedRecords.length} 条记录
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedDay(null)}
+                className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88] hover:text-[#111111] dark:hover:text-white"
+              >
+                收起
+              </button>
+            </div>
+
+            {selectedRecords.length === 0 ? (
+              <p className="text-xs text-[#8E8D88] py-2">这一天安静留白。</p>
+            ) : (
+              <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                {selectedRecords.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectRecord(item)}
+                    className="w-full py-2.5 flex items-center justify-between gap-3 text-left group"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate group-hover:opacity-70 transition-opacity">
+                        {item.title}
+                      </p>
+                      <p className="text-[10px] tracking-[0.12em] text-[#8E8D88]">
+                        {RECORD_TYPE_LABEL[item.type] ?? activeCustomType?.name ?? '记录'}
+                        {item.tier ? ` · ${item.tier}级` : ''}
+                      </p>
+                    </div>
+                    <span className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88] shrink-0">
+                      查看 →
+                    </span>
                   </button>
                 ))}
               </div>
@@ -257,106 +479,31 @@ export function StatsView({
         )}
       </section>
 
-      <section className="rounded-2xl bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 p-4 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="inline-flex p-0.5 rounded-xl bg-black/[0.06] dark:bg-white/[0.10]">
-            {(['week', 'month', 'year'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPeriod(p)}
-                className={`px-3 py-1 rounded-[10px] text-xs font-medium transition ${
-                  period === p
-                    ? 'bg-white dark:bg-[#2c2c2e] text-[#1d1d1f] dark:text-white shadow-xs'
-                    : 'text-[#6e6e73] dark:text-[#98989d]'
-                }`}
-              >
-                {p === 'week' ? '本周' : p === 'month' ? '本月' : '今年'}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-4 text-right">
-            <div>
-              <div className="text-lg font-semibold leading-none">{periodData.total}</div>
-              <div className="text-[11px] text-[#6e6e73] dark:text-[#98989d] mt-0.5">
-                次记录
-              </div>
-            </div>
-            <div>
-              <div className="text-lg font-semibold leading-none">
-                {periodData.activeDays}
-              </div>
-              <div className="text-[11px] text-[#6e6e73] dark:text-[#98989d] mt-0.5">
-                活跃天
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {cycleStats && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] p-3">
-              <div className="text-xs text-[#6e6e73] dark:text-[#98989d]">距上次</div>
-              <div className="mt-1 text-xl font-semibold">
-                {cycleStats.daysSinceLast !== null ? `${cycleStats.daysSinceLast} 天` : '—'}
-              </div>
-            </div>
-            <div className="rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] p-3">
-              <div className="text-xs text-[#6e6e73] dark:text-[#98989d]">平均周期</div>
-              <div className="mt-1 text-xl font-semibold">
-                {cycleStats.avgDays !== null ? `${cycleStats.avgDays} 天` : '需 ≥2 次'}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-end gap-1.5 h-28 pt-2">
-          {periodData.bars.map((bar) => (
-            <div key={bar.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-              <div className="w-full flex items-end justify-center flex-1">
-                <div
-                  className="w-full max-w-[26px] rounded-t-md transition-all"
-                  style={{
-                    height: `${Math.max(bar.count > 0 ? 14 : 4, Math.round((bar.count / maxBar) * 100))}%`,
-                    backgroundColor: bar.count > 0 ? accentColor : undefined,
-                    opacity: bar.count > 0 ? 0.85 : 0.12,
-                  }}
-                  title={`${bar.label}：${bar.count} 条`}
-                />
-              </div>
-              <span className="text-[10px] text-[#6e6e73] dark:text-[#98989d] truncate">
-                {bar.label}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {tierCounts.total > 0 && (
-        <section className="rounded-2xl bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">SABCD 分布</h2>
-            <span className="text-xs text-[#6e6e73] dark:text-[#98989d]">
-              已评 {tierCounts.total} 条
-            </span>
-          </div>
-          <div className="flex h-3 rounded-full overflow-hidden gap-0.5">
-            {tierCounts.counts.map(({ tier, count }) =>
-              count > 0 ? (
+      {/* 极简评级分布（仅在有评级记录时展示） */}
+      {!isCycleMode && tierStats.total > 0 && (
+        <section className="space-y-3 pt-4 border-t border-black/[0.07] dark:border-white/[0.08]">
+          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+            TIER SPECTRUM
+          </p>
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/[0.06] gap-0.5">
+            {TIER_LIST.map((tier, idx) => {
+              const count = tierStats.counts[tier] ?? 0;
+              if (count === 0) return null;
+              const pct = (count / tierStats.total) * 100;
+              const color = palette.levels[Math.max(0, 3 - idx)] ?? palette.levels[0];
+              return (
                 <div
                   key={tier}
-                  className={TIER_META[tier].pillClass}
-                  style={{ width: `${(count / tierCounts.total) * 100}%` }}
-                  title={`${tier}：${count} 条`}
+                  style={{ width: `${pct}%`, backgroundColor: color }}
+                  title={`${tier} 级 · ${count}`}
                 />
-              ) : null
-            )}
+              );
+            })}
           </div>
-          <div className="flex items-center justify-between text-xs text-[#6e6e73] dark:text-[#98989d]">
-            {tierCounts.counts.map(({ tier, count }) => (
+          <div className="flex items-center justify-between text-[10px] tracking-[0.12em] text-[#8E8D88]">
+            {TIER_LIST.map((tier) => (
               <span key={tier}>
-                {tier} {count}
+                {tier} · {tierStats.counts[tier] ?? 0}
               </span>
             ))}
           </div>
