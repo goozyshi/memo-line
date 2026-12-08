@@ -4,16 +4,21 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Memo Line',
     short_name: 'MemoLine',
-    description: '轻量个人时间线记录与节奏榜',
+    description: '轻量个人数字藏品柜与时间线',
     start_url: '/',
     display: 'standalone',
-    background_color: '#fafafa',
-    theme_color: '#18181b',
+    background_color: '#F7F6F2',
+    theme_color: '#111113',
     icons: [
       {
-        src: '/favicon.ico',
-        sizes: '48x48',
-        type: 'image/x-icon',
+        src: '/apple-icon',
+        sizes: '180x180',
+        type: 'image/png',
+      },
+      {
+        src: '/icon.svg',
+        sizes: 'any',
+        type: 'image/svg+xml',
       },
     ],
   };
