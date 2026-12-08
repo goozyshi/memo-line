@@ -310,27 +310,21 @@ export function StatsView({
               NEXT PREDICTION
             </p>
             {cycleStats.nextDateLabel ? (
-              <div className="flex items-baseline justify-between gap-3">
-                <div className="flex items-baseline gap-2 min-w-0">
-                  <p
-                    className="font-serif text-3xl sm:text-4xl tracking-[-0.03em] whitespace-nowrap"
-                    style={{ color: accentColor }}
-                  >
-                    预计 {cycleStats.nextDateLabel}
-                  </p>
-                  {cycleStats.varianceDays > 0 && (
-                    <span className="text-[11px] text-[#8E8D88] whitespace-nowrap">
-                      ±{cycleStats.varianceDays}天
-                    </span>
-                  )}
-                </div>
-                <span className="text-xs tracking-[0.06em] text-[#767570] dark:text-[#8E8D88] shrink-0 whitespace-nowrap">
+              <div className="space-y-1.5">
+                <p
+                  className="font-serif text-3xl sm:text-4xl tracking-[-0.03em] leading-tight"
+                  style={{ color: accentColor }}
+                >
+                  预计 {cycleStats.nextDateLabel}
+                </p>
+                <p className="text-xs tracking-[0.06em] text-[#767570] dark:text-[#8E8D88]">
                   {cycleStats.daysUntilNext !== null && cycleStats.daysUntilNext > 0
                     ? `还有 ${cycleStats.daysUntilNext} 天`
                     : cycleStats.daysUntilNext === 0
                       ? '就在今天'
                       : `已超出 ${Math.abs(cycleStats.daysUntilNext ?? 0)} 天`}
-                </span>
+                  {cycleStats.varianceDays > 0 ? ` · 波动 ±${cycleStats.varianceDays} 天` : ''}
+                </p>
               </div>
             ) : (
               <p className="font-serif text-2xl text-[#8E8D88]">
