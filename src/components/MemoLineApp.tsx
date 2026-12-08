@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Gamepad2, Link2, LogOut, Pencil, Search, Trophy, Users, X } from 'lucide-react';
+import { Download, Link2, LogOut, Pencil, Search, Users, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deletePhotoFromStorage, resolveSignedUrls, toCanonicalStorageUrl } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
@@ -704,20 +704,34 @@ export function MemoLineApp() {
                       {group.month}
                     </div>
 
-                    <div className="relative z-10 grid grid-cols-2 gap-x-6 gap-y-14 pt-10 items-start">
+                    <div
+                      className={`relative z-10 grid grid-cols-2 pt-10 items-start ${
+                        typeFilter === 'game'
+                          ? 'gap-x-4 gap-y-8'
+                          : 'gap-x-6 gap-y-14'
+                      }`}
+                    >
                       {ordered.map((item, idx) => {
                         const isLead =
                           idx === 0 &&
                           (ordered.length === 1 ||
                             ordered.length % 2 === 1 ||
                             item.tier === 'S');
-                        const offsetClass = !isLead && idx % 2 === 1 ? 'mt-12' : '';
+                        const offsetClass =
+                          typeFilter === 'game'
+                            ? ''
+                            : !isLead && idx % 2 === 1
+                              ? 'mt-12'
+                              : '';
                         const catLabel = getTypeLabel(item.type, customTypes);
                         const isPhoto = item.type === 'photo';
                         const isGame = item.type === 'game';
                         const isMedia = item.type === 'movie_tv' || item.type === 'book';
-                        const statusLabel =
-                          item.status === 'in_progress'
+                        const statusLabel = isGame
+                          ? item.status !== 'completed'
+                            ? getStatusLabel(item.type, item.status)
+                            : null
+                          : item.status === 'in_progress'
                             ? getStatusLabel(item.type, item.status)
                             : null;
 
@@ -727,6 +741,16 @@ export function MemoLineApp() {
                         const gamePlatform = item.metadata?.platform?.trim();
                         const gameHours = item.metadata?.play_hours;
                         const gameAllAch = item.metadata?.all_achievements;
+                        const gameMetaParts = [
+                          gamePlatform || null,
+                          typeof gameHours === 'number' && gameHours > 0
+                            ? `${gameHours} 小时`
+                            : null,
+                          gameAllAch ? '白金' : null,
+                        ].filter(Boolean);
+                        const gameFallbackDate =
+                          item.completed_at?.slice(0, 10).replace(/-/g, '.') ||
+                          group.year;
 
                         return (
                           <article
@@ -737,7 +761,7 @@ export function MemoLineApp() {
                             } ${offsetClass}`}
                           >
                             {isPhoto && item.cover_url ? (
-                              <div className="relative w-full overflow-hidden bg-black/[0.04] dark:bg-white/[0.05] shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
+                              <div className="relative w-full overflow-hidden rounded-none bg-black/[0.04] dark:bg-white/[0.05] shadow-sm">
                                 <img
                                   src={item.cover_url}
                                   alt={item.title}
@@ -756,7 +780,7 @@ export function MemoLineApp() {
                                   className={`w-full ${getGalleryAspect(item.type, isLead)}`}
                                 />
                                 {statusLabel && (
-                                  <span className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/45 text-white/95 backdrop-blur-md text-[10px] tracking-[0.08em]">
+                                  <span className="pointer-events-none absolute top-2 right-2 z-30 px-1.5 py-0.5 bg-black/28 text-white/95 backdrop-blur-sm text-[9px] tracking-[0.08em]">
                                     {statusLabel}
                                   </span>
                                 )}
@@ -779,85 +803,22 @@ export function MemoLineApp() {
                                     : `${group.year} · ${catLabel}`}
                                 </p>
                               </div>
-                            ) : isGame ? (
-                              /* 游戏类：平台 + 游玩数据 + 精致星标评级 */
-                              <div className="mt-3.5 space-y-1.5">
-                                <div className="flex items-start justify-between gap-2">
-                                  <h2
-                                    className={`font-bold tracking-[-0.03em] leading-[1.15] ${
-                                      isLead ? 'text-2xl' : 'text-[17px]'
-                                    }`}
-                                  >
-                                    {item.title}
-                                  </h2>
-                                  {item.tier && (
-                                    <span className="shrink-0 mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-medium tracking-[0.06em] text-[#1D1D1F] dark:text-[#F4F3EF]">
-                                      <span className="text-[9px] text-[#002FA7] dark:text-[#6B8FFF]">★</span>
-                                      {item.tier}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tracking-[0.06em] text-[#8E8D88] dark:text-[#767570]">
-                                  {gamePlatform && (
-                                    <span className="inline-flex items-center gap-1">
-                                      <Gamepad2 className="w-3 h-3 stroke-[1.75]" />
-                                      {gamePlatform}
-                                    </span>
-                                  )}
-                                  {typeof gameHours === 'number' && gameHours > 0 && (
-                                    <span>游玩 {gameHours} 小时</span>
-                                  )}
-                                  {gameAllAch && (
-                                    <span className="inline-flex items-center gap-0.5 text-[#1D1D1F]/80 dark:text-[#F4F3EF]/80">
-                                      <Trophy className="w-2.5 h-2.5 stroke-[1.75]" />
-                                      已全成就
-                                    </span>
-                                  )}
-                                  {!gamePlatform && !gameHours && !gameAllAch && (
-                                    <span className="uppercase tracking-[0.14em]">
-                                      {catLabel} · {photoDate || group.year}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            ) : isMedia ? (
-                              /* 影视/书籍类：大字号标题 + 影视 · A级 · 12.08 */
-                              <div className="mt-3.5 space-y-1">
-                                <h2
-                                  className={`font-bold tracking-[-0.03em] leading-[1.15] ${
-                                    isLead ? 'text-2xl' : 'text-[17px]'
-                                  }`}
-                                >
-                                  {item.title}
-                                </h2>
-                                <p className="text-[10px] tracking-[0.12em] text-[#8E8D88]/85 dark:text-[#767570]">
-                                  {[
-                                    catLabel,
-                                    item.tier ? `${item.tier}级` : null,
-                                    photoDate || group.year,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </p>
-                              </div>
                             ) : (
-                              /* 其他媒介（音乐等） */
+                              /* 全部媒体档案（影视/书籍/游戏/音乐）：强制统一「类型 · 评级 · 日期」排版 */
                               <div className="mt-3.5 space-y-1">
                                 <h2
-                                  className={`font-bold tracking-[-0.03em] leading-[1.15] ${
+                                  className={`font-bold tracking-[-0.03em] leading-[1.15] text-[#111111] dark:text-[#F4F3EF] ${
                                     isLead ? 'text-2xl' : 'text-[17px]'
                                   }`}
                                 >
                                   {item.title}
                                 </h2>
-                                <p className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88]/80 dark:text-[#767570]">
+                                <p className="text-[10px] tracking-[0.12em] tabular-nums text-[#8E8D88]/85 dark:text-[#767570]">
                                   {[
                                     catLabel,
-                                    item.tier ? `${item.tier}级` : null,
+                                    item.tier ? `${item.tier}级` : '无评级',
                                     photoDate || group.year,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
+                                  ].join(' · ')}
                                 </p>
                               </div>
                             )}

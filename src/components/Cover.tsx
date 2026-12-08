@@ -9,6 +9,7 @@ interface CoverProps {
   className?: string;
   recordType?: string;
   categoryLabel?: string;
+  platform?: string;
   gallery?: boolean;
 }
 
@@ -18,12 +19,12 @@ export function Cover({
   className = 'w-14 h-20',
   recordType,
   categoryLabel,
+  platform,
   gallery = false,
 }: CoverProps) {
   const [failed, setFailed] = useState(false);
   const [from, to] = getTitleGradient(title || 'M');
   const initial = (title.trim()[0] || 'M').toUpperCase();
-  const isGameCase = recordType === 'game' && gallery;
 
   const inner =
     coverUrl && !failed ? (
@@ -64,33 +65,12 @@ export function Cover({
       </div>
     );
 
-  if (isGameCase) {
-    return (
-      <div
-        className={`relative overflow-hidden bg-[#141416] shadow-[0_12px_28px_rgba(0,0,0,0.12)] ring-1 ring-black/10 dark:ring-white/10 shrink-0 ${className}`}
-      >
-        {inner}
-        {/* 数字藏馆式实体盒脊折痕：克制左侧暗影 + 1px 高光压痕 */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-3 bg-gradient-to-r from-black/30 via-black/10 to-transparent"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-[5px] w-px bg-white/25"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.02] to-white/[0.08]"
-        />
-      </div>
-    );
-  }
-
   return (
     <div
       className={`relative overflow-hidden ${
-        gallery ? 'bg-[#E9E7E1] dark:bg-[#171719]' : 'rounded-lg bg-[#E9E7E1] dark:bg-[#171719]'
+        gallery
+          ? 'rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm'
+          : 'rounded-lg bg-[#E9E7E1] dark:bg-[#171719]'
       } shrink-0 ${className}`}
     >
       {inner}
