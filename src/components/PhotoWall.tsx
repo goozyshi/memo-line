@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pencil, X } from 'lucide-react';
 import type { TimelineRecord } from '@/lib/types';
 
@@ -10,7 +10,160 @@ interface PhotoWallProps {
   onShare: (record: TimelineRecord) => void;
 }
 
+interface SpherePoint {
+  item: TimelineRecord;
+  x: number;
+  y: number;
+  z: number;
+}
+
+function buildFibonacciSphere(items: TimelineRecord[]): SpherePoint[] {
+  const n = items.length;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  return items.map((item, i) => {
+    const y = n === 1 ? 0 : 1 - (i / (n - 1)) * 2;
+    const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * i;
+    return {
+      item,
+      x: Math.cos(theta) * radiusAtY,
+      y,
+      z: Math.sin(theta) * radiusAtY,
+    };
+  });
+}
+
+function PhotoSphere({
+  photos,
+  onSelect,
+}: {
+  photos: TimelineRecord[];
+  onSelect: (record: TimelineRecord) => void;
+}) {
+  const [rot, setRot] = useState({ rx: -0.18, ry: 0 });
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    lastX: number;
+    lastY: number;
+    vx: number;
+    vy: number;
+  }>({ active: false, moved: false, lastX: 0, lastY: 0, vx: 0.004, vy: 0 });
+
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const d = dragRef.current;
+      if (!d.active) {
+        d.vx = d.vx * 0.96 + 0.0032 * 0.04;
+        d.vy = d.vy * 0.94;
+        setRot((prev) => ({
+          rx: Math.max(-1.1, Math.min(1.1, prev.rx + d.vy)),
+          ry: prev.ry + d.vx,
+        }));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const points = buildFibonacciSphere(photos);
+  const radius = 148;
+  const perspective = 520;
+  const cosX = Math.cos(rot.rx);
+  const sinX = Math.sin(rot.rx);
+  const cosY = Math.cos(rot.ry);
+  const sinY = Math.sin(rot.ry);
+
+  const projected = points
+    .map((p) => {
+      // Rotate around Y then X
+      const x1 = p.x * cosY - p.z * sinY;
+      const z1 = p.x * sinY + p.z * cosY;
+      const y2 = p.y * cosX - z1 * sinX;
+      const z2 = p.y * sinX + z1 * cosX;
+
+      const depth = z2 * radius;
+      const scale = perspective / (perspective - depth);
+      return {
+        item: p.item,
+        screenX: x1 * radius * scale,
+        screenY: y2 * radius * scale,
+        scale,
+        z: z2,
+      };
+    })
+    .sort((a, b) => a.z - b.z);
+
+  return (
+    <div
+      onPointerDown={(e) => {
+        dragRef.current.active = true;
+        dragRef.current.moved = false;
+        dragRef.current.lastX = e.clientX;
+        dragRef.current.lastY = e.clientY;
+        (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = dragRef.current;
+        if (!d.active) return;
+        const dx = e.clientX - d.lastX;
+        const dy = e.clientY - d.lastY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true;
+        d.lastX = e.clientX;
+        d.lastY = e.clientY;
+        d.vx = dx * 0.0065;
+        d.vy = -dy * 0.0065;
+        setRot((prev) => ({
+          rx: Math.max(-1.15, Math.min(1.15, prev.rx + d.vy)),
+          ry: prev.ry + d.vx,
+        }));
+      }}
+      onPointerUp={() => {
+        dragRef.current.active = false;
+      }}
+      onPointerCancel={() => {
+        dragRef.current.active = false;
+      }}
+      className="relative w-full h-[460px] flex items-center justify-center overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing"
+    >
+      {projected.map(({ item, screenX, screenY, scale, z }) => {
+        const opacity = Math.max(0.22, Math.min(1, (z + 1.35) / 2.1));
+        const size = Math.round(78 * scale);
+
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => {
+              if (!dragRef.current.moved) onSelect(item);
+            }}
+            style={{
+              width: `${size}px`,
+              height: `${size}px`,
+              opacity,
+              transform: `translate3d(${screenX}px, ${screenY}px, 0)`,
+              zIndex: Math.round((z + 2) * 100),
+            }}
+            className="absolute left-1/2 top-1/2 -ml-[39px] -mt-[39px] overflow-hidden bg-[#E9E7E1] dark:bg-[#171719] shadow-[0_12px_28px_rgba(0,0,0,0.18)] focus:outline-none"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={item.cover_url!}
+              alt={item.title}
+              draggable={false}
+              className="w-full h-full object-cover pointer-events-none"
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function PhotoWall({ records, onEdit, onShare }: PhotoWallProps) {
+  const [layout, setLayout] = useState<'masonry' | 'sphere'>('masonry');
   const [lightbox, setLightbox] = useState<TimelineRecord | null>(null);
   const photos = records.filter((r) => Boolean(r.cover_url));
 
@@ -29,23 +182,57 @@ export function PhotoWall({ records, onEdit, onShare }: PhotoWallProps) {
 
   return (
     <>
-      <div className="pt-4 columns-2 gap-3 space-y-3">
-        {photos.map((item) => (
-          <figure
-            key={item.id}
-            onClick={() => setLightbox(item)}
-            className="break-inside-avoid group cursor-pointer overflow-hidden bg-[#E9E7E1] dark:bg-[#171719]"
+      <div className="pt-2 pb-4 flex items-center justify-between border-b border-black/[0.08] dark:border-white/[0.10]">
+        <span className="text-[10px] tracking-[0.2em] uppercase text-[#767570]">
+          {String(photos.length).padStart(2, '0')} FRAMES
+        </span>
+        <div className="inline-flex items-center gap-4 text-[11px] tracking-[0.18em] uppercase">
+          <button
+            type="button"
+            onClick={() => setLayout('masonry')}
+            className={
+              layout === 'masonry'
+                ? 'font-bold text-[#002FA7] dark:text-[#4C7DFF]'
+                : 'text-[#767570] dark:text-[#8E8D88]'
+            }
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={item.cover_url!}
-              alt={item.title}
-              loading="lazy"
-              className="w-full h-auto block object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-            />
-          </figure>
-        ))}
+            瀑布流
+          </button>
+          <button
+            type="button"
+            onClick={() => setLayout('sphere')}
+            className={
+              layout === 'sphere'
+                ? 'font-bold text-[#002FA7] dark:text-[#4C7DFF]'
+                : 'text-[#767570] dark:text-[#8E8D88]'
+            }
+          >
+            星球
+          </button>
+        </div>
       </div>
+
+      {layout === 'sphere' ? (
+        <PhotoSphere photos={photos} onSelect={setLightbox} />
+      ) : (
+        <div className="pt-4 columns-2 gap-3 space-y-3">
+          {photos.map((item) => (
+            <figure
+              key={item.id}
+              onClick={() => setLightbox(item)}
+              className="break-inside-avoid group cursor-pointer overflow-hidden bg-[#E9E7E1] dark:bg-[#171719]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={item.cover_url!}
+                alt={item.title}
+                loading="lazy"
+                className="w-full h-auto block object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+              />
+            </figure>
+          ))}
+        </div>
+      )}
 
       {/* 全屏暗房看原图 */}
       {lightbox && (
