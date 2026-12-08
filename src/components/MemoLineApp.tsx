@@ -406,7 +406,8 @@ export function MemoLineApp() {
           )}
         </header>
 
-        {/* 双轨核心切换：时间线（Timeline）与 节奏榜（Tiers） */}
+        {/* 双轨核心切换：时间线（Timeline）与 节奏榜（Tiers）（周期页隐藏） */}
+        {!cycleTypeKeys.has(typeFilter) && (
         <nav className="flex items-center justify-center gap-8 px-6 pb-4">
           {(
             [
@@ -439,6 +440,7 @@ export function MemoLineApp() {
             );
           })}
         </nav>
+        )}
 
         <main className="px-6 pt-2">
           {loading && records.length === 0 ? (

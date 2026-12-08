@@ -196,6 +196,7 @@ export function StatsView({
     if (dates.length === 0) {
       return {
         avgDays: null,
+        varianceDays: 0,
         daysSinceLast: null,
         nextDateLabel: null,
         daysUntilNext: null,
@@ -212,18 +213,45 @@ export function StatsView({
       Math.round((today.getTime() - last.getTime()) / 86_400_000)
     );
 
-    const gaps: number[] = [];
+    const rawGaps: number[] = [];
     for (let i = 1; i < dates.length; i++) {
       const a = new Date(dates[i - 1] + 'T00:00:00').getTime();
       const b = new Date(dates[i] + 'T00:00:00').getTime();
       const d = Math.round((b - a) / 86_400_000);
-      if (d > 0) gaps.push(d);
+      if (d > 0) rawGaps.push(d);
     }
 
-    const avgDays =
-      gaps.length > 0
-        ? Math.round(gaps.reduce((s, g) => s + g, 0) / gaps.length)
-        : null;
+    // 业界标准周期预测（Apple Health / Flo 思路）：
+    // 1. 中位数基准剔除明显漏记/误记的离群值（如 54 天漏记）
+    // 2. 对近 6 个有效周期做线性加权平均（近期权重更高）
+    let avgDays: number | null = null;
+    let varianceDays = 0;
+    if (rawGaps.length > 0) {
+      const sortedGaps = [...rawGaps].sort((a, b) => a - b);
+      const median = sortedGaps[Math.floor(sortedGaps.length / 2)];
+      const cleanGaps = rawGaps.filter(
+        (g) => g >= median * 0.6 && g <= median * 1.4
+      );
+      const valid = cleanGaps.length > 0 ? cleanGaps : rawGaps;
+      const recent = valid.slice(-6);
+
+      let weightedSum = 0;
+      let weightTotal = 0;
+      recent.forEach((g, idx) => {
+        const w = idx + 1;
+        weightedSum += g * w;
+        weightTotal += w;
+      });
+      avgDays = Math.round(weightedSum / weightTotal);
+
+      if (recent.length >= 2) {
+        const mean = recent.reduce((s, g) => s + g, 0) / recent.length;
+        const std = Math.sqrt(
+          recent.reduce((s, g) => s + (g - mean) ** 2, 0) / recent.length
+        );
+        varianceDays = Math.round(std);
+      }
+    }
 
     let nextDateLabel: string | null = null;
     let daysUntilNext: number | null = null;
@@ -243,6 +271,7 @@ export function StatsView({
 
     return {
       avgDays,
+      varianceDays,
       daysSinceLast,
       nextDateLabel,
       daysUntilNext,
@@ -281,14 +310,21 @@ export function StatsView({
               NEXT PREDICTION
             </p>
             {cycleStats.nextDateLabel ? (
-              <div className="flex items-baseline justify-between gap-4">
-                <p
-                  className="font-serif text-4xl sm:text-5xl tracking-[-0.03em]"
-                  style={{ color: accentColor }}
-                >
-                  预计 {cycleStats.nextDateLabel}
-                </p>
-                <span className="text-xs tracking-[0.08em] text-[#767570] dark:text-[#8E8D88] shrink-0">
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <p
+                    className="font-serif text-3xl sm:text-4xl tracking-[-0.03em] whitespace-nowrap"
+                    style={{ color: accentColor }}
+                  >
+                    预计 {cycleStats.nextDateLabel}
+                  </p>
+                  {cycleStats.varianceDays > 0 && (
+                    <span className="text-[11px] text-[#8E8D88] whitespace-nowrap">
+                      ±{cycleStats.varianceDays}天
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs tracking-[0.06em] text-[#767570] dark:text-[#8E8D88] shrink-0 whitespace-nowrap">
                   {cycleStats.daysUntilNext !== null && cycleStats.daysUntilNext > 0
                     ? `还有 ${cycleStats.daysUntilNext} 天`
                     : cycleStats.daysUntilNext === 0
@@ -351,7 +387,7 @@ export function StatsView({
             <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
               CYCLE TIMELINE
             </p>
-            <div className="overflow-x-auto no-scrollbar py-2">
+            <div ref={scrollRef} className="overflow-x-auto no-scrollbar py-2">
               <div className="flex items-center min-w-max">
                 {cycleStats.recentTimeline.map((node, idx) => (
                   <div key={node.date} className="flex items-center">
