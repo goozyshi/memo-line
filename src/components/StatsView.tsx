@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RECORD_TYPE_LABEL,
   TIER_LIST,
@@ -77,9 +77,17 @@ export function StatsView({
 }: StatsViewProps) {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const isCycleMode = Boolean(activeCustomType?.is_cycle);
   const currentYear = new Date().getFullYear();
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollLeft = el.scrollWidth;
+    }
+  }, [filter, isCycleMode, records.length]);
 
   const scopedRecords = useMemo(() => {
     if (isCycleMode || filter === 'all') return records;
@@ -340,7 +348,7 @@ export function StatsView({
 
       {/* 52 周圆点矩阵（Dot Matrix / 时间温度计） */}
       <section className="space-y-4">
-        <div className="overflow-x-auto no-scrollbar pb-2">
+        <div ref={scrollRef} className="overflow-x-auto no-scrollbar pb-2">
           <div className="inline-block min-w-max">
             {/* 月份刻度 */}
             <div className="relative h-4 mb-2 ml-6">
@@ -478,6 +486,57 @@ export function StatsView({
           </div>
         )}
       </section>
+
+      {/* 周期模式：直接展示最近记录列表与间隔天数 */}
+      {isCycleMode && records.length > 0 && (
+        <section className="space-y-3 pt-4 border-t border-black/[0.07] dark:border-white/[0.08]">
+          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+            RECENT RECORDS
+          </p>
+          <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+            {[...records]
+              .sort((a, b) =>
+                (b.completed_at ?? '').localeCompare(a.completed_at ?? '')
+              )
+              .map((item, idx, arr) => {
+                const prev = arr[idx + 1];
+                let gapDays: number | null = null;
+                if (item.completed_at && prev?.completed_at) {
+                  const cur = new Date(item.completed_at + 'T00:00:00').getTime();
+                  const old = new Date(prev.completed_at + 'T00:00:00').getTime();
+                  const diff = Math.round((cur - old) / 86_400_000);
+                  if (diff > 0) gapDays = diff;
+                }
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectRecord(item)}
+                    className="w-full py-3 flex items-center justify-between gap-4 text-left group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: accentColor }}
+                      />
+                      <span className="font-serif text-base tracking-[-0.01em]">
+                        {item.completed_at ?? '—'}
+                      </span>
+                      {item.notes && (
+                        <span className="text-xs text-[#8E8D88] truncate">
+                          {item.notes}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] tracking-[0.08em] text-[#8E8D88] shrink-0">
+                      {gapDays ? `间隔 ${gapDays} 天` : '首次'}
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
+        </section>
+      )}
 
       {/* 极简评级分布（仅在有评级记录时展示） */}
       {!isCycleMode && tierStats.total > 0 && (

@@ -476,7 +476,7 @@ export function MemoLineApp() {
                             } ${offsetClass}`}
                           >
                             {isPhoto && item.cover_url ? (
-                              <div className="relative w-full overflow-hidden rounded-[6px] bg-black/[0.04] dark:bg-white/[0.05] shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
+                              <div className="relative w-full overflow-hidden bg-black/[0.04] dark:bg-white/[0.05] shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                                 <img
                                   src={item.cover_url}
                                   alt={item.title}
