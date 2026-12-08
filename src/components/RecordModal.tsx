@@ -27,6 +27,7 @@ interface RecordModalProps {
   customTypes: CustomType[];
   onClose: () => void;
   onSave: (payload: Omit<TimelineRecord, 'id'> & { id?: string }) => Promise<void>;
+  onSaveMany?: (payloads: Omit<TimelineRecord, 'id'>[]) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
 }
 
@@ -74,6 +75,7 @@ export function RecordModal({
   customTypes,
   onClose,
   onSave,
+  onSaveMany,
   onDelete,
 }: RecordModalProps) {
   const isEditing = Boolean(initial?.id);
@@ -94,6 +96,9 @@ export function RecordModal({
   const [tagsInput, setTagsInput] = useState((initial?.tags ?? []).join(' '));
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [coverUrl, setCoverUrl] = useState<string | null>(initial?.cover_url ?? null);
+  const [photoUrls, setPhotoUrls] = useState<string[]>(
+    initial?.cover_url ? [initial.cover_url] : []
+  );
   const [coverSource, setCoverSource] = useState<'external' | 'uploaded' | 'none'>(
     initial?.cover_source ?? 'none'
   );
@@ -122,6 +127,7 @@ export function RecordModal({
     setTagsInput((initial?.tags ?? []).join(' '));
     setNotes(initial?.notes ?? '');
     setCoverUrl(initial?.cover_url ?? null);
+    setPhotoUrls(initial?.cover_url ? [initial.cover_url] : []);
     setCoverSource(initial?.cover_source ?? (initial?.cover_url ? 'external' : 'none'));
     setMetadata(initial?.metadata ?? {});
   }, [open, initial, defaultType, customTypes]);
@@ -165,7 +171,9 @@ export function RecordModal({
   const activeCustom = customTypes.find((c) => `custom:${c.id}` === recordType);
   const isPhotoMode = recordType === 'photo';
   const isCycleMode = Boolean(activeCustom?.is_cycle);
-  const canSubmit = isPhotoMode ? Boolean(coverUrl) : Boolean(title.trim());
+  const canSubmit = isPhotoMode
+    ? photoUrls.length > 0 || Boolean(coverUrl)
+    : Boolean(title.trim());
 
   function pickCandidate(c: SearchCandidate) {
     setRecordType(c.type);
@@ -190,21 +198,33 @@ export function RecordModal({
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
     setUploading(true);
     try {
       const maxWidth = recordType === 'photo' ? 1440 : 600;
-      const publicUrl = await uploadPhotoToStorage(file, userId, maxWidth);
-      setCoverUrl(publicUrl);
-      setCoverSource('uploaded');
-    } catch {
-      try {
-        const dataUrl = await compressImageToDataUrl(file);
-        setCoverUrl(dataUrl);
+      const uploaded: string[] = [];
+      for (const file of files) {
+        try {
+          const publicUrl = await uploadPhotoToStorage(file, userId, maxWidth);
+          uploaded.push(publicUrl);
+        } catch {
+          try {
+            const dataUrl = await compressImageToDataUrl(file);
+            uploaded.push(dataUrl);
+          } catch {
+            // Skip invalid image
+          }
+        }
+      }
+      if (uploaded.length > 0) {
+        if (isPhotoMode && !isEditing) {
+          setPhotoUrls((prev) => [...prev, ...uploaded]);
+        } else {
+          setPhotoUrls([uploaded[0]]);
+        }
+        setCoverUrl(uploaded[0]);
         setCoverSource('uploaded');
-      } catch {
-        // Ignore invalid image files
       }
     } finally {
       setUploading(false);
@@ -220,7 +240,31 @@ export function RecordModal({
         ? (completedAt || getTodayISO()).replace(/-/g, '.')
         : activeCustom?.name || '');
     if (!finalTitle) return;
-    if (isPhotoMode && !coverUrl) return;
+    if (isPhotoMode && !isEditing && photoUrls.length > 1 && onSaveMany) {
+      setSaving(true);
+      try {
+        await onSaveMany(
+          photoUrls.map((url) => ({
+            type: 'photo',
+            title: finalTitle,
+            status: 'completed',
+            tier: null,
+            completed_at: completedAt || null,
+            tags: [],
+            notes: notes.trim() || null,
+            cover_url: url,
+            cover_source: 'uploaded',
+            metadata: {},
+          }))
+        );
+        onClose();
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    if (isPhotoMode && !coverUrl && photoUrls.length === 0) return;
     setSaving(true);
     try {
       const tags = tagsInput
@@ -371,6 +415,7 @@ export function RecordModal({
               ref={fileInputRef}
               type="file"
               accept="image/*"
+              multiple={!isEditing}
               onChange={handleFileChange}
               className="hidden"
             />
@@ -378,20 +423,32 @@ export function RecordModal({
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full min-h-[220px] rounded-2xl overflow-hidden bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-dashed border-black/15 dark:border-white/20 flex flex-col items-center justify-center gap-2 transition hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+              className="w-full min-h-[200px] rounded-2xl overflow-hidden bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-dashed border-black/15 dark:border-white/20 flex flex-col items-center justify-center gap-2 p-2 transition hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
             >
-              {coverUrl ? (
+              {photoUrls.length > 1 ? (
+                <div className="w-full grid grid-cols-3 gap-1.5">
+                  {photoUrls.map((url, idx) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={idx}
+                      src={url}
+                      alt={`预览 ${idx + 1}`}
+                      className="w-full aspect-square object-cover rounded-lg"
+                    />
+                  ))}
+                </div>
+              ) : coverUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={coverUrl}
                   alt="预览"
-                  className="w-full max-h-[300px] object-contain"
+                  className="w-full max-h-[280px] object-contain"
                 />
               ) : (
                 <>
                   <ImagePlus className="w-7 h-7 text-[#6e6e73]" />
                   <span className="text-sm text-[#6e6e73] dark:text-[#98989d]">
-                    {uploading ? '高清上传中...' : '选择照片（自动高清压缩）'}
+                    {uploading ? '高清上传中...' : '选择照片（支持多选，自动高清压缩）'}
                   </span>
                 </>
               )}

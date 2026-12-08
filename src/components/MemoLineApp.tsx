@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, LogOut, Pencil, Search, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { deletePhotoFromStorage } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
 import { CustomTypeModal } from './CustomTypeModal';
@@ -148,6 +149,15 @@ export function MemoLineApp() {
     await fetchAll();
   }
 
+  async function handleSaveMany(payloads: Omit<TimelineRecord, 'id'>[]) {
+    if (!userId || payloads.length === 0) return;
+    const supabase = createClient();
+    await supabase
+      .from('records')
+      .insert(payloads.map((p) => ({ ...p, user_id: userId })));
+    await fetchAll();
+  }
+
   async function handleChangeTier(id: string, nextTier: Tier | null) {
     setRecords((prev) =>
       prev.map((r) => (r.id === id ? { ...r, tier: nextTier } : r))
@@ -157,8 +167,12 @@ export function MemoLineApp() {
   }
 
   async function handleDelete(id: string) {
+    const target = records.find((r) => r.id === id);
     const supabase = createClient();
     await supabase.from('records').delete().eq('id', id);
+    if (target?.cover_url) {
+      await deletePhotoFromStorage(target.cover_url);
+    }
     await fetchAll();
   }
 
@@ -779,6 +793,7 @@ export function MemoLineApp() {
         customTypes={customTypes}
         onClose={() => setModalOpen(false)}
         onSave={handleSave}
+        onSaveMany={handleSaveMany}
         onDelete={handleDelete}
       />
 

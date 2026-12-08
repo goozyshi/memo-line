@@ -54,3 +54,14 @@ export async function uploadPhotoToStorage(
   const { data } = supabase.storage.from('photo').getPublicUrl(filename);
   return data.publicUrl;
 }
+
+export async function deletePhotoFromStorage(publicUrl?: string | null): Promise<void> {
+  if (!publicUrl) return;
+  const marker = '/storage/v1/object/public/photo/';
+  const idx = publicUrl.indexOf(marker);
+  if (idx === -1) return;
+  const path = decodeURIComponent(publicUrl.slice(idx + marker.length).split('?')[0]);
+  if (!path) return;
+  const supabase = createClient();
+  await supabase.storage.from('photo').remove([path]);
+}
