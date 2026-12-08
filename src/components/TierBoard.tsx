@@ -120,13 +120,15 @@ export function TierBoard({
               <div className="no-scrollbar -mx-6 px-6 pt-1 pb-4 flex items-end gap-4 overflow-x-auto snap-x snap-mandatory">
                 {bucket.items.map((item) => {
                   const isPicked = quickPickId === item.id;
+                  const cardWidth =
+                    item.type === 'music' ? 'w-[144px]' : 'w-[96px]';
                   const aspectClass =
-                    item.type === 'music' ? 'w-32 aspect-square' : 'w-32 aspect-[2/3]';
+                    item.type === 'music' ? 'w-[144px] h-[144px]' : 'w-[96px] h-[144px]';
 
                   return (
                     <div
                       key={item.id}
-                      className="relative shrink-0 snap-start w-32"
+                      className={`relative shrink-0 snap-start ${cardWidth}`}
                     >
                       <button
                         type="button"

@@ -69,6 +69,8 @@ export function MemoLineApp() {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [shareManageOpen, setShareManageOpen] = useState(false);
   const [visitingFriend, setVisitingFriend] = useState<FriendSummary | null>(null);
+  const [trackPickerOpen, setTrackPickerOpen] = useState(false);
+  const [modalDefaultType, setModalDefaultType] = useState<RecordType>('movie_tv');
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -148,9 +150,11 @@ export function MemoLineApp() {
   );
 
   const filtered = useMemo(() => {
+    const mediaTypes = new Set(['movie_tv', 'book', 'game', 'music']);
     const q = keyword.trim().toLowerCase();
     return records.filter((r) => {
-      if (viewMode === 'tier' && cycleTypeKeys.has(r.type)) return false;
+      // 节奏榜严格只展示媒体档案，绝不混入生活照片、事件或周期记录
+      if (viewMode === 'tier' && !mediaTypes.has(r.type)) return false;
       if (viewMode === 'gallery' && typeFilter === 'all' && cycleTypeKeys.has(r.type)) {
         return false;
       }
@@ -398,6 +402,40 @@ export function MemoLineApp() {
             )
           )}
         </header>
+
+        {/* 双轨核心切换：时间线（Timeline）与 节奏榜（Tiers） */}
+        <nav className="flex items-center justify-center gap-8 px-6 pb-4">
+          {(
+            [
+              { id: 'gallery', label: '时间线' },
+              { id: 'tier', label: '节奏榜' },
+            ] as const
+          ).map((tab) => {
+            const active = viewMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setViewMode(tab.id);
+                  if (tab.id === 'tier' && (typeFilter === 'photo' || typeFilter === 'event' || cycleTypeKeys.has(typeFilter))) {
+                    setTypeFilter('all');
+                  }
+                }}
+                className={`relative pb-1.5 text-xs tracking-[0.18em] transition-colors ${
+                  active
+                    ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
+                    : 'text-[#8E8D88] hover:text-[#3A3A38] dark:hover:text-[#C8C7C2]'
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#111111] dark:bg-[#F4F3EF]" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
         <main className="px-6 pt-2">
           {loading && records.length === 0 ? (
@@ -673,7 +711,7 @@ export function MemoLineApp() {
               type="button"
               onClick={() => {
                 setEditing(null);
-                setModalOpen(true);
+                setTrackPickerOpen(true);
               }}
               aria-label="新增藏品"
               className="h-11 w-24 rounded-full bg-[#111111]/88 dark:bg-[#F4F3EF]/90 text-white dark:text-[#111111] backdrop-blur-xl border border-white/10 dark:border-black/10 shadow-[0_12px_32px_rgba(0,0,0,0.22)] flex items-center justify-center hover:scale-[1.03] active:scale-[0.97] transition-transform"
@@ -1019,19 +1057,107 @@ export function MemoLineApp() {
         open={modalOpen}
         userId={userId}
         initial={editing}
-        defaultType={
-          viewMode === 'photos'
-            ? 'photo'
-            : typeFilter === 'all'
-              ? 'movie_tv'
-              : typeFilter
-        }
+        defaultType={modalDefaultType}
         customTypes={customTypes}
         onClose={() => setModalOpen(false)}
         onSave={handleSave}
         onSaveMany={handleSaveMany}
         onDelete={handleDelete}
       />
+
+      {/* 双轨制新增入口选择器 */}
+      {trackPickerOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTrackPickerOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md"
+        >
+          <div className="w-full max-w-md rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] px-7 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))] space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="w-8" />
+              <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />
+              <button
+                type="button"
+                onClick={() => setTrackPickerOpen(false)}
+                aria-label="关闭"
+                className="w-8 h-8 flex items-center justify-center text-[#767570]"
+              >
+                <X className="w-4 h-4 stroke-[1.5]" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+                NEW ENTRY
+              </p>
+              <h3 className="font-serif text-2xl tracking-[-0.02em]">
+                记录什么？
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackPickerOpen(false);
+                  setModalDefaultType('movie_tv');
+                  setModalOpen(true);
+                }}
+                className="p-4 text-left border border-black/12 dark:border-white/15 hover:border-[#111111] dark:hover:border-white transition-colors space-y-1.5"
+              >
+                <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                  MEDIA
+                </p>
+                <p className="text-sm font-semibold">搜电影 / 游戏</p>
+                <p className="text-[11px] text-[#8E8D88] leading-snug">
+                  影视、书籍、游戏、音乐 · 含进度与评级
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackPickerOpen(false);
+                  setModalDefaultType('photo');
+                  setModalOpen(true);
+                }}
+                className="p-4 text-left border border-black/12 dark:border-white/15 hover:border-[#111111] dark:hover:border-white transition-colors space-y-1.5"
+              >
+                <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                  MOMENT
+                </p>
+                <p className="text-sm font-semibold">发照片 / 随笔</p>
+                <p className="text-[11px] text-[#8E8D88] leading-snug">
+                  原图直出 + 短句 · 无进度无评级
+                </p>
+              </button>
+            </div>
+
+            {customTypes.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88]">
+                  自定义：
+                </span>
+                {customTypes.map((ct) => (
+                  <button
+                    key={ct.id}
+                    type="button"
+                    onClick={() => {
+                      setTrackPickerOpen(false);
+                      setModalDefaultType(`custom:${ct.id}`);
+                      setModalOpen(true);
+                    }}
+                    className="px-2.5 py-1 text-[11px] border border-black/10 dark:border-white/15 text-[#767570] hover:text-[#111111] dark:hover:text-white"
+                  >
+                    {ct.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <CustomTypeModal
         open={customTypeOpen}
