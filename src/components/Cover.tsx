@@ -90,7 +90,7 @@ export function Cover({
   return (
     <div
       className={`relative overflow-hidden ${
-        gallery ? 'bg-[#E9E7E1] dark:bg-[#171719]' : 'rounded-lg bg-zinc-200 dark:bg-zinc-800'
+        gallery ? 'bg-[#E9E7E1] dark:bg-[#171719]' : 'rounded-lg bg-[#E9E7E1] dark:bg-[#171719]'
       } shrink-0 ${className}`}
     >
       {inner}

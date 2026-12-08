@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, ImagePlus, Search, Trash2, X } from 'lucide-react';
 import { Cover } from './Cover';
 import { extractPhotoDate, uploadPhotoToStorage } from '@/lib/storage';
 import {
   RECORD_TYPES,
   TIER_LIST,
-  TIER_META,
   getStatusLabel,
   getTodayISO,
   isBuiltinType,
@@ -324,13 +323,13 @@ export function RecordModal({
     >
       <div className="w-full max-w-lg rounded-t-[28px] sm:rounded-[28px] bg-[#F7F6F2] dark:bg-[#121214] border border-black/[0.06] dark:border-white/[0.08] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-6 pt-4 pb-2">
-          <div className="w-8" />
+          <div className="w-11" />
           <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" />
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="w-8 h-8 -mr-1 flex items-center justify-center text-[#767570] hover:text-[#111111] dark:hover:text-white transition-colors"
+            className="w-11 h-11 -mr-2.5 flex items-center justify-center text-[#767570] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
           >
             <X className="w-4 h-4 stroke-[1.5]" />
           </button>
@@ -427,7 +426,7 @@ export function RecordModal({
             </button>
           </div>
         ) : isPhotoMode ? (
-          <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+          <form onSubmit={handleSubmit} className="px-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] space-y-5 overflow-y-auto">
             <input
               ref={fileInputRef}
               type="file"
@@ -440,7 +439,7 @@ export function RecordModal({
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full min-h-[200px] rounded-2xl overflow-hidden bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-dashed border-black/15 dark:border-white/20 flex flex-col items-center justify-center gap-2 p-2 transition hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+              className="w-full min-h-[200px] rounded-2xl overflow-hidden bg-black/[0.03] dark:bg-white/[0.04] border border-dashed border-black/15 dark:border-white/20 flex flex-col items-center justify-center gap-2 p-2 transition hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
             >
               {photoUrls.length > 1 ? (
                 <div className="w-full grid grid-cols-3 gap-1.5">
@@ -463,29 +462,30 @@ export function RecordModal({
                 />
               ) : (
                 <>
-                  <ImagePlus className="w-7 h-7 text-[#6e6e73]" />
-                  <span className="text-sm text-[#6e6e73] dark:text-[#98989d]">
+                  <ImagePlus className="w-6 h-6 stroke-[1.5] text-[#8E8D88]" />
+                  <span className="text-xs tracking-[0.06em] text-[#767570] dark:text-[#8E8D88]">
                     {uploading ? '高清上传中...' : '选择照片（支持多选，自动高清压缩）'}
                   </span>
                 </>
               )}
             </button>
 
-            <div className="flex gap-2">
+            <div className="flex items-end gap-4">
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="标题（可选，默认使用日期）"
-                className="flex-1 min-h-[42px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3.5 text-sm outline-none"
+                className="flex-1 min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
               />
               <input
                 type="date"
                 value={completedAt}
+                aria-label="日期"
                 onChange={(e) => {
                   setCompletedAt(e.target.value);
                   setDateTouched(true);
                 }}
-                className="min-h-[42px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3 text-xs outline-none"
+                className="min-h-[44px] appearance-none bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-xs tabular-nums text-[#3A3A38] dark:text-[#C8C7C2] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors [&::-webkit-calendar-picker-indicator]:opacity-35 [&::-webkit-calendar-picker-indicator]:hover:opacity-75 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
               />
             </div>
 
@@ -494,10 +494,10 @@ export function RecordModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="写一句拍摄心情或地点（可选）"
-              className="w-full rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3.5 py-2.5 text-sm outline-none resize-none"
+              className="w-full bg-transparent border-b border-black/15 dark:border-white/15 py-2.5 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] resize-none transition-colors"
             />
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between pt-2">
               {isEditing && onDelete && initial?.id ? (
                 <button
                   type="button"
@@ -505,16 +505,16 @@ export function RecordModal({
                     await onDelete(initial.id);
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-sm text-[#ff3b30]"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs tracking-[0.12em] text-[#ff3b30] dark:text-[#ff453a]"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                   删除
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[44px] px-2 text-xs text-[#6e6e73] dark:text-[#98989d]"
+                  className="min-h-[44px] px-1 text-xs tracking-[0.12em] text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
                 >
                   {coverUrl ? '重新选图' : ''}
                 </button>
@@ -523,21 +523,22 @@ export function RecordModal({
               <button
                 type="submit"
                 disabled={saving || uploading || !canSubmit}
-                className="min-h-[44px] rounded-full bg-[#002FA7] text-white px-6 text-[15px] font-medium hover:opacity-90 disabled:opacity-40 transition"
+                className="min-h-[44px] rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] px-7 text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-40 transition"
               >
                 {saving ? '保存中...' : '保存'}
               </button>
             </div>
           </form>
         ) : (
-          <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
-            <div className="flex gap-3.5 items-start">
+          <form onSubmit={handleSubmit} className="px-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] space-y-5 overflow-y-auto">
+            <div className="flex gap-4 items-start">
               <div className="flex flex-col items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   title="点击从相册选图更换封面"
-                  className="relative group rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3]"
+                  aria-label="更换封面"
+                  className="relative group rounded-lg focus:outline-none focus-visible:ring-1 focus-visible:ring-[#111111] dark:focus-visible:ring-[#F4F3EF]"
                 >
                   <Cover
                     title={title || 'M'}
@@ -559,46 +560,53 @@ export function RecordModal({
                   type="button"
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="text-[11px] text-[#0071e3] dark:text-[#0a84ff] disabled:opacity-50"
+                  className="min-h-[28px] px-1 text-[11px] tracking-[0.06em] text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF] underline underline-offset-4 decoration-black/20 dark:decoration-white/20 disabled:opacity-50 transition-colors"
                 >
                   {uploading ? '上传中...' : recordType === 'photo' ? '选高清图' : '换封面'}
                 </button>
               </div>
 
-              <div className="flex-1 space-y-2">
+              <div className="flex-1 min-w-0 space-y-3">
                 <input
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="标题"
-                  className="w-full min-h-[40px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3 text-[15px] font-medium outline-none focus:ring-2 focus:ring-[#0071e3]/40"
+                  className="w-full min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-[16px] font-medium text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
                 />
-                <div className="flex gap-2">
-                  <select
-                    value={recordType}
-                    onChange={(e) => setRecordType(e.target.value)}
-                    aria-label="类型"
-                    className="min-h-[36px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-2.5 text-xs outline-none"
-                  >
-                    {RECORD_TYPES.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
-                      </option>
-                    ))}
-                    {customTypes.map((ct) => (
-                      <option key={ct.id} value={`custom:${ct.id}`}>
-                        {ct.name}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex items-end gap-4">
+                  <div className="relative shrink-0">
+                    <select
+                      value={recordType}
+                      onChange={(e) => setRecordType(e.target.value)}
+                      aria-label="类型"
+                      className="min-h-[44px] appearance-none bg-transparent border-b border-black/15 dark:border-white/15 py-2 pl-0.5 pr-5 text-xs tracking-[0.06em] text-[#3A3A38] dark:text-[#C8C7C2] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors cursor-pointer"
+                    >
+                      {RECORD_TYPES.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                      {customTypes.map((ct) => (
+                        <option key={ct.id} value={`custom:${ct.id}`}>
+                          {ct.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 stroke-[1.5] text-[#8E8D88] pointer-events-none absolute right-0 top-1/2 -translate-y-1/2"
+                    />
+                  </div>
                   <input
                     type="date"
                     value={completedAt}
+                    aria-label="日期"
                     onChange={(e) => {
-                  setCompletedAt(e.target.value);
-                  setDateTouched(true);
-                }}
-                    className="flex-1 min-h-[36px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3 text-xs outline-none"
+                      setCompletedAt(e.target.value);
+                      setDateTouched(true);
+                    }}
+                    className="flex-1 min-w-0 min-h-[44px] appearance-none bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-xs tabular-nums text-[#3A3A38] dark:text-[#C8C7C2] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors [&::-webkit-calendar-picker-indicator]:opacity-35 [&::-webkit-calendar-picker-indicator]:hover:opacity-75 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                   />
                 </div>
               </div>
@@ -606,16 +614,16 @@ export function RecordModal({
 
             {!isCycleMode && (
               <>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {STATUS_KEYS.map((key) => (
                     <button
                       key={key}
                       type="button"
                       onClick={() => setStatus(key)}
-                      className={`min-h-[36px] px-3.5 rounded-full text-[13px] font-medium transition ${
+                      className={`min-h-[38px] px-3.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
                         status === key
-                          ? 'bg-[#0071e3] dark:bg-[#0a84ff] text-white'
-                          : 'bg-black/5 dark:bg-white/10 text-[#1d1d1f] dark:text-[#f5f5f7]'
+                          ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
+                          : 'border-black/12 dark:border-white/15 text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
                       }`}
                     >
                       {getStatusLabel(recordType, key)}
@@ -626,15 +634,19 @@ export function RecordModal({
                 <div className="flex items-center gap-2">
                   {TIER_LIST.map((t) => {
                     const active = tier === t;
+                    const isS = t === 'S';
                     return (
                       <button
                         key={t}
                         type="button"
                         onClick={() => setTier(active ? null : t)}
-                        className={`w-11 h-11 rounded-xl text-sm font-bold transition ${
+                        aria-label={`评级 ${t}`}
+                        className={`w-11 h-11 rounded-full border text-sm font-serif transition-colors ${
                           active
-                            ? TIER_META[t].pillClass
-                            : 'bg-black/5 dark:bg-white/10 text-[#6e6e73] dark:text-[#98989d]'
+                            ? isS
+                              ? 'bg-[#002FA7] text-white border-[#002FA7] font-semibold'
+                              : 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-semibold'
+                            : 'border-black/12 dark:border-white/15 text-[#767570] dark:text-[#8E8D88] hover:border-black/30 dark:hover:border-white/30'
                         }`}
                       >
                         {t}
@@ -645,7 +657,7 @@ export function RecordModal({
                     <button
                       type="button"
                       onClick={() => setTier(null)}
-                      className="text-xs text-[#6e6e73] dark:text-[#98989d] px-2 py-2"
+                      className="min-h-[44px] text-xs tracking-[0.08em] text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF] px-2 transition-colors"
                     >
                       清除
                     </button>
@@ -658,7 +670,7 @@ export function RecordModal({
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="标签（空格分隔）"
-              className="w-full min-h-[42px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3.5 text-sm outline-none"
+              className="w-full min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
             />
 
             <textarea
@@ -666,7 +678,7 @@ export function RecordModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="一句话感想或备注（可选）"
-              className="w-full rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3.5 py-2.5 text-sm outline-none resize-none"
+              className="w-full bg-transparent border-b border-black/15 dark:border-white/15 py-2.5 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] resize-none transition-colors"
             />
 
             <div className="flex items-center justify-between pt-2">
@@ -677,16 +689,16 @@ export function RecordModal({
                     await onDelete(initial.id);
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-sm text-[#ff3b30] dark:text-[#ff453a]"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs tracking-[0.12em] text-[#ff3b30] dark:text-[#ff453a]"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                   删除
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setStep('search')}
-                  className="min-h-[44px] px-2 text-sm text-[#6e6e73] dark:text-[#98989d]"
+                  className="min-h-[44px] px-1 text-xs tracking-[0.12em] text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
                 >
                   返回搜索
                 </button>
@@ -695,7 +707,7 @@ export function RecordModal({
               <button
                 type="submit"
                 disabled={saving || !title.trim()}
-                className="min-h-[44px] rounded-full bg-[#0071e3] dark:bg-[#0a84ff] text-white px-6 text-[15px] font-medium hover:opacity-90 disabled:opacity-50 transition"
+                className="min-h-[44px] rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] px-7 text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-40 transition"
               >
                 {saving ? '保存中...' : '保存'}
               </button>

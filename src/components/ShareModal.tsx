@@ -319,7 +319,7 @@ export function ShareModal({
             <button
               type="button"
               onClick={copyUrl}
-              className="w-full h-12 rounded-full bg-[#002FA7] text-white text-xs tracking-[0.2em] uppercase font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 transition"
+              className="w-full h-12 rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] text-xs tracking-[0.2em] uppercase font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 transition"
             >
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copied ? '已复制链接' : '复制链接'}
@@ -330,7 +330,7 @@ export function ShareModal({
                 type="button"
                 disabled={loading}
                 onClick={createOrUpdateShare}
-                className="text-[#767570] hover:text-[#111111] dark:hover:text-white"
+                className="min-h-[44px] text-[#767570] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
               >
                 保存隐私设置
               </button>
@@ -338,7 +338,7 @@ export function ShareModal({
                 type="button"
                 disabled={loading}
                 onClick={revokeShare}
-                className="inline-flex items-center gap-1 text-[#ff3b30]"
+                className="min-h-[44px] inline-flex items-center gap-1 text-[#ff3b30]"
               >
                 <RotateCcw className="w-3 h-3" />
                 撤销链接
@@ -350,7 +350,7 @@ export function ShareModal({
             type="button"
             disabled={loading}
             onClick={createOrUpdateShare}
-            className="w-full h-12 rounded-full bg-[#002FA7] text-white text-xs tracking-[0.2em] uppercase font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition"
+            className="w-full h-12 rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] text-xs tracking-[0.2em] uppercase font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition"
           >
             <Link2 className="w-4 h-4" />
             {loading ? '生成中...' : '生成只读分享链接'}

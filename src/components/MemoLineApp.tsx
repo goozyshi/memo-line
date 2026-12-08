@@ -786,9 +786,9 @@ export function MemoLineApp() {
             onClick={(e) => {
               if (e.target === e.currentTarget) setDrawerOpen(false);
             }}
-            className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-md"
           >
-            <div className="w-full max-w-xs h-full bg-[#F7F6F2] dark:bg-[#111113] p-6 flex flex-col justify-between overflow-y-auto">
+            <div className="w-full max-w-xs h-full bg-[#F7F6F2] dark:bg-[#121214] p-6 flex flex-col justify-between overflow-y-auto">
               <div className="space-y-7">
                 <div className="flex items-center justify-between">
                   <span className="text-xs tracking-[0.2em] uppercase text-[#767570]">
@@ -798,9 +798,9 @@ export function MemoLineApp() {
                     type="button"
                     onClick={() => setDrawerOpen(false)}
                     aria-label="关闭菜单"
-                    className="w-9 h-9 -mr-2 flex items-center justify-center"
+                    className="w-11 h-11 -mr-2.5 flex items-center justify-center text-[#767570] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-5 h-5 stroke-[1.5]" />
                   </button>
                 </div>
 
@@ -820,7 +820,7 @@ export function MemoLineApp() {
                         }
                       }}
                       placeholder="输入你的昵称..."
-                      className="w-full py-1.5 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#002FA7]"
+                      className="w-full py-1.5 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
                     />
                   </div>
                 )}
@@ -845,7 +845,7 @@ export function MemoLineApp() {
                         onClick={() => switchView(v.id)}
                         className={`py-2.5 text-xs font-medium border transition-colors ${
                           viewMode === v.id
-                            ? 'bg-[#002FA7] border-[#002FA7] text-white'
+                            ? 'bg-[#111111] border-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:border-[#F4F3EF] dark:text-[#111111]'
                             : 'border-black/10 dark:border-white/15'
                         }`}
                       >
@@ -862,7 +862,7 @@ export function MemoLineApp() {
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
                     placeholder="检索标题、标签或备注..."
-                    className="w-full py-2.5 pl-9 pr-3 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#002FA7]"
+                    className="w-full py-2.5 pl-9 pr-3 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
                   />
                 </div>
 

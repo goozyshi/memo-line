@@ -45,18 +45,21 @@ export function AuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm">
-        <div className="mb-6">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+    <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0B0B0C] px-4">
+      <div className="w-full max-w-sm rounded-[28px] border border-black/[0.06] dark:border-white/[0.08] bg-[#F7F6F2] dark:bg-[#121214] p-7">
+        <div className="mb-7 space-y-1">
+          <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+            PRIVATE ARCHIVE
+          </p>
+          <h1 className="font-serif text-3xl tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF]">
             Memo Line
           </h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs text-[#767570] dark:text-[#8E8D88]">
             默认私密的轻量个人时间线
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <input
               type="email"
@@ -64,7 +67,8 @@ export function AuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="邮箱"
-              className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm outline-none focus:border-zinc-900 dark:focus:border-zinc-300"
+              aria-label="邮箱"
+              className="w-full min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2.5 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
             />
           </div>
           <div>
@@ -75,15 +79,16 @@ export function AuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="密码（至少 6 位）"
-              className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm outline-none focus:border-zinc-900 dark:focus:border-zinc-300"
+              aria-label="密码"
+              className="w-full min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2.5 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
             />
           </div>
 
           {error && (
-            <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>
+            <p className="text-xs text-[#ff3b30] dark:text-[#ff453a]">{error}</p>
           )}
           {notice && (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400">
+            <p className="text-xs text-emerald-700 dark:text-emerald-400">
               {notice}
             </p>
           )}
@@ -91,13 +96,13 @@ export function AuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 py-2.5 text-sm font-medium hover:opacity-90 disabled:opacity-50 transition"
+            className="w-full min-h-[44px] rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-40 transition"
           >
             {loading ? '处理中...' : mode === 'login' ? '登录' : '注册'}
           </button>
         </form>
 
-        <div className="mt-4 text-center">
+        <div className="mt-5 text-center">
           <button
             type="button"
             onClick={() => {
@@ -105,7 +110,7 @@ export function AuthGate({ onAuthenticated }: { onAuthenticated: () => void }) {
               setError(null);
               setNotice(null);
             }}
-            className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+            className="min-h-[44px] px-3 text-xs tracking-[0.06em] text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
           >
             {mode === 'login' ? '没有账号？去注册' : '已有账号？去登录'}
           </button>
