@@ -55,10 +55,12 @@ export interface ShareLink {
   token: string;
   target_type: 'item' | 'collection' | 'timeline';
   target_id: string | null;
+  filter_type?: string | null;
   access_level: 'link_only' | 'public';
   hide_notes: boolean;
   hide_tier: boolean;
   hide_date: boolean;
+  expires_at?: string | null;
   revoked_at: string | null;
   created_at: string;
 }

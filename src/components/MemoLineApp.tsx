@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Gamepad2, LogOut, Pencil, Search, Trophy, Users, X } from 'lucide-react';
+import { Download, Gamepad2, Link2, LogOut, Pencil, Search, Trophy, Users, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deletePhotoFromStorage } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
@@ -10,6 +10,7 @@ import { CustomTypeModal } from './CustomTypeModal';
 import { FriendsModal } from './FriendsModal';
 import { PhotoWall } from './PhotoWall';
 import { RecordModal } from './RecordModal';
+import { ShareManageModal } from './ShareManageModal';
 import { ShareModal } from './ShareModal';
 import { StatsView } from './StatsView';
 import { TierBoard } from './TierBoard';
@@ -66,6 +67,7 @@ export function MemoLineApp() {
     label: string;
   } | null>(null);
   const [friendsOpen, setFriendsOpen] = useState(false);
+  const [shareManageOpen, setShareManageOpen] = useState(false);
   const [visitingFriend, setVisitingFriend] = useState<FriendSummary | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -826,17 +828,30 @@ export function MemoLineApp() {
 
               {/* 底部好友、导出与退出 */}
               <div className="pt-6 border-t border-black/10 dark:border-white/10 space-y-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    setFriendsOpen(true);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15 font-medium"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  好友档案室
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      setFriendsOpen(true);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15 font-medium"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    好友档案室
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      setShareManageOpen(true);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15 font-medium"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    分享管理
+                  </button>
+                </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -1040,6 +1055,13 @@ export function MemoLineApp() {
         open={friendsOpen}
         onClose={() => setFriendsOpen(false)}
         onVisitFriend={visitFriend}
+      />
+
+      <ShareManageModal
+        open={shareManageOpen}
+        records={records}
+        customTypes={customTypes}
+        onClose={() => setShareManageOpen(false)}
       />
     </div>
   );

@@ -28,6 +28,7 @@ export function ShareModal({
   const [hideNotes, setHideNotes] = useState(false);
   const [hideTier, setHideTier] = useState(false);
   const [hideDate, setHideDate] = useState(false);
+  const [expiryDays, setExpiryDays] = useState<0 | 7 | 30>(0);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,45 +110,78 @@ export function ShareModal({
       return;
     }
 
+    const computeExpiresAt = () =>
+      expiryDays > 0
+        ? new Date(Date.now() + expiryDays * 86_400_000).toISOString()
+        : null;
+
     if (link) {
-      const { data, error: upErr } = await supabase
+      let { data, error: upErr } = await supabase
         .from('share_links')
         .update({
           hide_notes: hideNotes,
           hide_tier: hideTier,
           hide_date: hideDate,
+          expires_at: computeExpiresAt(),
         })
         .eq('id', link.id)
         .select()
         .single();
-      if (upErr) setError(upErr.message);
-      else if (data) setLink(data as ShareLink);
-    } else {
-      let { data, error: insErr } = await supabase
-        .from('share_links')
-        .insert({
-          user_id: user.id,
-          target_type: targetType,
-          target_id: targetId,
-          filter_type: filterType,
-          hide_notes: hideNotes,
-          hide_tier: hideTier,
-          hide_date: hideDate,
-        })
-        .select()
-        .single();
-
-      if (insErr && insErr.message.includes('filter_type')) {
+      if (upErr && upErr.message.includes('expires_at')) {
         const retry = await supabase
           .from('share_links')
-          .insert({
-            user_id: user.id,
-            target_type: targetType,
-            target_id: targetId,
+          .update({
             hide_notes: hideNotes,
             hide_tier: hideTier,
             hide_date: hideDate,
           })
+          .eq('id', link.id)
+          .select()
+          .single();
+        data = retry.data;
+        upErr = retry.error;
+      }
+      if (upErr) setError(upErr.message);
+      else if (data) setLink(data as ShareLink);
+    } else {
+      const payload: Record<string, unknown> = {
+        user_id: user.id,
+        target_type: targetType,
+        target_id: targetId,
+        filter_type: filterType,
+        hide_notes: hideNotes,
+        hide_tier: hideTier,
+        hide_date: hideDate,
+        expires_at: computeExpiresAt(),
+      };
+      let { data, error: insErr } = await supabase
+        .from('share_links')
+        .insert(payload)
+        .select()
+        .single();
+
+      if (
+        insErr &&
+        (insErr.message.includes('filter_type') ||
+          insErr.message.includes('expires_at'))
+      ) {
+        const cleanPayload: Record<string, unknown> = {
+          user_id: user.id,
+          target_type: targetType,
+          target_id: targetId,
+          hide_notes: hideNotes,
+          hide_tier: hideTier,
+          hide_date: hideDate,
+        };
+        if (!insErr.message.includes('filter_type')) {
+          cleanPayload.filter_type = filterType;
+        }
+        if (!insErr.message.includes('expires_at')) {
+          cleanPayload.expires_at = computeExpiresAt();
+        }
+        const retry = await supabase
+          .from('share_links')
+          .insert(cleanPayload)
           .select()
           .single();
         data = retry.data;
@@ -241,6 +275,31 @@ export function ShareModal({
               className="w-4 h-4 accent-[#002FA7]"
             />
           </label>
+          <div className="flex items-center justify-between py-3">
+            <span className="text-[#3A3A38] dark:text-[#C8C7C2]">有效期</span>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { days: 7, label: '7天' },
+                  { days: 30, label: '30天' },
+                  { days: 0, label: '永久' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.days}
+                  type="button"
+                  onClick={() => setExpiryDays(opt.days)}
+                  className={`px-2.5 py-1 text-[11px] rounded-full border transition-colors ${
+                    expiryDays === opt.days
+                      ? 'bg-[#111111] text-white border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF]'
+                      : 'border-black/12 dark:border-white/15 text-[#767570]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {error && (

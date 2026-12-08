@@ -116,7 +116,9 @@ declare
 begin
   select * into v_link
   from public.share_links
-  where token = p_token and revoked_at is null
+  where token = p_token
+    and revoked_at is null
+    and (expires_at is null or expires_at > now())
   limit 1;
 
   if not found then
@@ -444,3 +446,6 @@ $$;
 grant execute on function public.accept_friend_invite(text) to authenticated;
 grant execute on function public.list_my_friends() to authenticated;
 grant execute on function public.get_friend_archive(uuid) to authenticated;
+
+-- 6. 分享链接有效期支持
+alter table public.share_links add column if not exists expires_at timestamptz;
