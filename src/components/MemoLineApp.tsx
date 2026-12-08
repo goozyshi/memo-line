@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, LogOut, Menu, Search, X } from 'lucide-react';
+import { Download, LogOut, Search, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
@@ -230,65 +230,57 @@ export function MemoLineApp() {
   return (
     <div className="min-h-screen bg-[#F7F6F2] text-[#111111] dark:bg-[#0B0B0C] dark:text-[#F4F3EF] selection:bg-[#002FA7] selection:text-white">
       <div className="mx-auto max-w-md min-h-screen pb-32">
-        {/* 顶部：极简头像 + 馆名 + 几何分享与菜单 */}
+        {/* 顶部：极简大写馆名 + 唯一几何分享图标（点击馆名呼出策展抽屉） */}
         <header className="sticky top-0 z-30 flex items-center justify-between px-6 py-5 pt-[calc(1.25rem+env(safe-area-inset-top))] bg-[#F7F6F2]/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="flex items-center gap-3 text-left min-w-0"
+            className="flex items-center gap-3 text-left min-w-0 group"
           >
             <div className="w-8 h-8 rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#0B0B0C] flex items-center justify-center text-xs font-semibold tracking-wider shrink-0">
               {avatarInitial}
             </div>
             <div className="min-w-0">
-              <div className="text-[15px] font-semibold tracking-[-0.02em] truncate">
+              <div className="text-[12px] font-bold tracking-[0.14em] uppercase truncate group-hover:text-[#002FA7] dark:group-hover:text-[#4C7DFF] transition-colors">
                 {displayName}
               </div>
-              {(activeFilterLabel || viewMode !== 'gallery') && (
-                <div className="text-[10px] tracking-[0.16em] uppercase text-[#767570] dark:text-[#8E8D88]">
-                  {[
-                    viewMode === 'tier' ? '节奏榜' : viewMode === 'stats' ? '统计' : null,
-                    activeFilterLabel,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              )}
+              <div className="text-[10px] tracking-[0.18em] uppercase text-[#767570] dark:text-[#8E8D88] mt-0.5">
+                {[
+                  viewMode === 'tier'
+                    ? 'TIER ARCHIVE'
+                    : viewMode === 'stats'
+                      ? 'INDEX & STATS'
+                      : 'GALLERY',
+                  activeFilterLabel,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() =>
-                setShareTarget({ type: 'timeline', id: null, label: displayName })
-              }
-              aria-label="分享藏品馆"
-              className="w-10 h-10 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+          <button
+            type="button"
+            onClick={() =>
+              setShareTarget({ type: 'timeline', id: null, label: displayName })
+            }
+            aria-label="分享藏品馆"
+            className="w-10 h-10 -mr-2 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+          >
+            <svg
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="square"
             >
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="square"
-              >
-                <path d="M4 17V20H20V17" />
-                <path d="M12 15V4" />
-                <path d="M7 9L12 4L17 9" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="打开策展菜单"
-              className="w-10 h-10 -mr-2 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
-            >
-              <Menu className="w-5 h-5 stroke-[1.6]" />
-            </button>
-          </div>
+              <path d="M4 17V20H20V17" />
+              <path d="M12 15V4" />
+              <path d="M7 9L12 4L17 9" />
+            </svg>
+          </button>
         </header>
 
         <main className="px-6 pt-2">
