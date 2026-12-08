@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, Link2, RotateCcw, Share, X } from 'lucide-react';
+import { Check, Copy, Link2, RotateCcw, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { ShareLink } from '@/lib/types';
 
@@ -153,22 +153,6 @@ export function ShareModal({
     setTimeout(() => setCopied(false), 1800);
   }
 
-  async function nativeShare() {
-    if (!shareUrl) return;
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: `${targetLabel} · memo-line`,
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // Fallback to copy if user cancels or unsupported
-      }
-    }
-    await copyUrl();
-  }
-
   const isPhotoShare = viewHint === 'photos' || filterType === 'photo';
 
   return (
@@ -235,29 +219,21 @@ export function ShareModal({
 
         {link ? (
           <div className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-black/15 dark:border-white/15 pb-2.5">
+            <div className="border-b border-black/15 dark:border-white/15 pb-2.5">
               <input
                 readOnly
                 value={shareUrl}
-                className="flex-1 bg-transparent text-xs text-[#767570] dark:text-[#8E8D88] outline-none truncate"
+                className="w-full bg-transparent text-xs text-[#767570] dark:text-[#8E8D88] outline-none truncate"
               />
-              <button
-                type="button"
-                onClick={copyUrl}
-                className="inline-flex items-center gap-1 text-[11px] tracking-[0.14em] uppercase font-semibold text-[#111111] dark:text-[#F4F3EF] shrink-0"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-[#002FA7]" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
             </div>
 
             <button
               type="button"
-              onClick={nativeShare}
+              onClick={copyUrl}
               className="w-full h-12 rounded-full bg-[#002FA7] text-white text-xs tracking-[0.2em] uppercase font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 transition"
             >
-              <Share className="w-4 h-4" />
-              发送给朋友
+              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copied ? '已复制链接' : '复制链接'}
             </button>
 
             <div className="flex items-center justify-between pt-1 text-[11px] tracking-[0.14em] uppercase">
