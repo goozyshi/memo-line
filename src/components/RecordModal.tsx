@@ -202,11 +202,11 @@ export function RecordModal({
     if (files.length === 0) return;
     setUploading(true);
     try {
-      const maxWidth = recordType === 'photo' ? 1440 : 600;
+      const maxEdge = recordType === 'photo' ? 2048 : 960;
       const uploaded: string[] = [];
       for (const file of files) {
         try {
-          const publicUrl = await uploadPhotoToStorage(file, userId, maxWidth);
+          const publicUrl = await uploadPhotoToStorage(file, userId, maxEdge);
           uploaded.push(publicUrl);
         } catch {
           try {
