@@ -46,6 +46,8 @@ export function MemoLineApp() {
   const [authChecked, setAuthChecked] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string>('');
+  const [profileName, setProfileName] = useState<string>('');
+  const [profileInput, setProfileInput] = useState<string>('');
   const [records, setRecords] = useState<TimelineRecord[]>([]);
   const [customTypes, setCustomTypes] = useState<CustomType[]>([]);
   const [loading, setLoading] = useState(false);
@@ -134,11 +136,21 @@ export function MemoLineApp() {
     setUserEmail(user?.email ?? '');
     setAuthChecked(true);
     if (user) {
-      const name = (user.email ?? '').split('@')[0] || 'Archive';
-      supabase
+      const fallbackName = (user.email ?? '').split('@')[0] || 'Archive';
+      const { data: prof } = await supabase
         .from('profiles')
-        .upsert({ id: user.id, display_name: name })
-        .then(() => {});
+        .select('display_name')
+        .eq('id', user.id)
+        .maybeSingle();
+      const resolved = (prof?.display_name as string | undefined)?.trim() || fallbackName;
+      setProfileName(resolved);
+      setProfileInput(resolved);
+      if (!prof?.display_name) {
+        supabase
+          .from('profiles')
+          .upsert({ id: user.id, display_name: resolved })
+          .then(() => {});
+      }
       fetchAll();
     }
   }, [fetchAll]);
@@ -250,6 +262,29 @@ export function MemoLineApp() {
     }
   }
 
+  async function handleSaveProfileName() {
+    const trimmed = profileInput.trim();
+    if (!userId || !trimmed || trimmed === profileName) return;
+    setProfileName(trimmed);
+    const supabase = createClient();
+    await supabase
+      .from('profiles')
+      .upsert({ id: userId, display_name: trimmed, updated_at: new Date().toISOString() });
+  }
+
+  async function handleRenameCustomType(id: string, name: string) {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from('custom_types')
+      .update({ name })
+      .eq('id', id);
+    if (!error) {
+      setCustomTypes((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, name } : c))
+      );
+    }
+  }
+
   async function handleDeleteCustomType(id: string) {
     const supabase = createClient();
     await supabase.from('custom_types').delete().eq('id', id);
@@ -301,7 +336,11 @@ export function MemoLineApp() {
     return <AuthGate onAuthenticated={checkSession} />;
   }
 
-  const displayName = userEmail ? `${userEmail.split('@')[0]}'s Archive` : 'Memo Line';
+  const displayName = profileName
+    ? `${profileName}'s Archive`
+    : userEmail
+      ? `${userEmail.split('@')[0]}'s Archive`
+      : 'Memo Line';
   const avatarInitial = (userEmail[0] || 'T').toUpperCase();
   const activeFilterLabel =
     typeFilter === 'all' ? null : getTypeLabel(typeFilter, customTypes);
@@ -760,6 +799,27 @@ export function MemoLineApp() {
                   </button>
                 </div>
 
+                {/* 昵称 / 馆名设置 */}
+                {!visitingFriend && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
+                      昵称 / 馆名
+                    </div>
+                    <input
+                      value={profileInput}
+                      onChange={(e) => setProfileInput(e.target.value)}
+                      onBlur={handleSaveProfileName}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder="输入你的昵称..."
+                      className="w-full py-1.5 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#002FA7]"
+                    />
+                  </div>
+                )}
+
                 {/* 视图切换 */}
                 <div className="space-y-2">
                   <div className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
@@ -1179,6 +1239,7 @@ export function MemoLineApp() {
         customTypes={customTypes}
         onClose={() => setCustomTypeOpen(false)}
         onCreate={handleCreateCustomType}
+        onRename={handleRenameCustomType}
         onDelete={handleDeleteCustomType}
       />
 

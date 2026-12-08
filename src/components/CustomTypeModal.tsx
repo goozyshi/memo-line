@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { CUSTOM_TYPE_COLORS, type CustomType } from '@/lib/types';
 
 interface CustomTypeModalProps {
@@ -9,6 +9,7 @@ interface CustomTypeModalProps {
   customTypes: CustomType[];
   onClose: () => void;
   onCreate: (payload: { name: string; color: string; is_cycle: boolean }) => Promise<void>;
+  onRename: (id: string, name: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -17,12 +18,15 @@ export function CustomTypeModal({
   customTypes,
   onClose,
   onCreate,
+  onRename,
   onDelete,
 }: CustomTypeModalProps) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(CUSTOM_TYPE_COLORS[0].hex);
   const [isCycle, setIsCycle] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
 
   if (!open) return null;
 
@@ -104,33 +108,82 @@ export function CustomTypeModal({
 
         {customTypes.length > 0 && (
           <div className="pt-3 border-t border-black/6 dark:border-white/10 space-y-2">
-            {customTypes.map((ct) => (
-              <div
-                key={ct.id}
-                className="flex items-center justify-between py-1.5 px-2 rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e]"
-              >
-                <div className="flex items-center gap-2.5 text-sm">
-                  <span
-                    className="w-3 h-3 rounded-full shrink-0"
-                    style={{ backgroundColor: ct.color }}
-                  />
-                  <span className="font-medium">{ct.name}</span>
-                  {ct.is_cycle && (
-                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[#6e6e73] dark:text-[#aeaeb2]">
-                      周期
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onDelete(ct.id)}
-                  aria-label={`删除 ${ct.name}`}
-                  className="p-2 text-[#ff3b30] hover:opacity-80"
+            {customTypes.map((ct) => {
+              const isEditingThis = editingId === ct.id;
+              return (
+                <div
+                  key={ct.id}
+                  className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e]"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+                  <div className="flex items-center gap-2.5 text-sm min-w-0 flex-1">
+                    <span
+                      className="w-3 h-3 rounded-full shrink-0"
+                      style={{ backgroundColor: ct.color }}
+                    />
+                    {isEditingThis ? (
+                      <input
+                        autoFocus
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        onKeyDown={async (e) => {
+                          if (e.key === 'Enter' && editingName.trim()) {
+                            await onRename(ct.id, editingName.trim());
+                            setEditingId(null);
+                          } else if (e.key === 'Escape') {
+                            setEditingId(null);
+                          }
+                        }}
+                        className="flex-1 min-w-0 bg-white dark:bg-[#1c1c1e] rounded px-2 py-0.5 text-sm outline-none"
+                      />
+                    ) : (
+                      <span className="font-medium truncate">{ct.name}</span>
+                    )}
+                    {ct.is_cycle && !isEditingThis && (
+                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[#6e6e73] dark:text-[#aeaeb2] shrink-0">
+                        周期
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {isEditingThis ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (editingName.trim()) {
+                            await onRename(ct.id, editingName.trim());
+                          }
+                          setEditingId(null);
+                        }}
+                        aria-label="保存名称"
+                        className="p-2 text-[#0071e3] hover:opacity-80"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(ct.id);
+                          setEditingName(ct.name);
+                        }}
+                        aria-label={`重命名 ${ct.name}`}
+                        className="p-2 text-[#6e6e73] hover:text-[#1d1d1f] dark:hover:text-white"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onDelete(ct.id)}
+                      aria-label={`删除 ${ct.name}`}
+                      className="p-2 text-[#ff3b30] hover:opacity-80"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
