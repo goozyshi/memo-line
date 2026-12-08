@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, LogOut, Pencil, Search, X } from 'lucide-react';
+import { Download, Gamepad2, LogOut, Pencil, Search, Trophy, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deletePhotoFromStorage } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
@@ -26,9 +26,17 @@ import {
 
 function getGalleryAspect(type: string, isLead: boolean): string {
   if (type === 'music') return 'aspect-square';
+  if (type === 'game') return isLead ? 'aspect-[16/10]' : 'aspect-[4/3]';
   if (isLead) return 'aspect-[4/5]';
   if (type === 'event' || type.startsWith('custom:')) return 'aspect-[4/5]';
   return 'aspect-[2/3]';
+}
+
+function formatShortMonthDay(dateStr: string | null): string {
+  if (!dateStr) return '';
+  const parts = dateStr.slice(0, 10).split('-');
+  if (parts.length === 3) return `${parts[1]}.${parts[2]}`;
+  return dateStr.slice(0, 10);
 }
 
 export function MemoLineApp() {
@@ -435,15 +443,29 @@ export function MemoLineApp() {
                       {group.month}
                     </div>
 
-                    <div className="relative z-10 grid grid-cols-2 gap-x-5 gap-y-12 pt-10 items-start">
+                    <div className="relative z-10 grid grid-cols-2 gap-x-6 gap-y-14 pt-10 items-start">
                       {ordered.map((item, idx) => {
                         const isLead =
                           idx === 0 &&
                           (ordered.length === 1 ||
                             ordered.length % 2 === 1 ||
                             item.tier === 'S');
-                        const offsetClass = !isLead && idx % 2 === 1 ? 'mt-10' : '';
+                        const offsetClass = !isLead && idx % 2 === 1 ? 'mt-12' : '';
                         const catLabel = getTypeLabel(item.type, customTypes);
+                        const isPhoto = item.type === 'photo';
+                        const isGame = item.type === 'game';
+                        const isMedia = item.type === 'movie_tv' || item.type === 'book';
+                        const statusLabel =
+                          item.status === 'in_progress'
+                            ? getStatusLabel(item.type, item.status)
+                            : null;
+
+                        const photoNote = item.notes?.trim() || '';
+                        const photoDate = formatShortMonthDay(item.completed_at);
+
+                        const gamePlatform = item.metadata?.platform?.trim();
+                        const gameHours = item.metadata?.play_hours;
+                        const gameAllAch = item.metadata?.all_achievements;
 
                         return (
                           <article
@@ -453,27 +475,131 @@ export function MemoLineApp() {
                               isLead ? 'col-span-2' : ''
                             } ${offsetClass}`}
                           >
-                            <Cover
-                              title={item.title}
-                              coverUrl={item.cover_url}
-                              recordType={item.type}
-                              categoryLabel={catLabel}
-                              gallery
-                              className={`w-full ${getGalleryAspect(item.type, isLead)}`}
-                            />
+                            {isPhoto && item.cover_url ? (
+                              <div className="relative w-full overflow-hidden rounded-[6px] bg-black/[0.04] dark:bg-white/[0.05] shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
+                                <img
+                                  src={item.cover_url}
+                                  alt={item.title}
+                                  loading="lazy"
+                                  className="w-full h-auto block object-cover transition-transform duration-500 group-hover:scale-[1.015]"
+                                />
+                              </div>
+                            ) : (
+                              <div className="relative">
+                                <Cover
+                                  title={item.title}
+                                  coverUrl={item.cover_url}
+                                  recordType={item.type}
+                                  categoryLabel={catLabel}
+                                  gallery
+                                  className={`w-full ${getGalleryAspect(item.type, isLead)}`}
+                                />
+                                {statusLabel && (
+                                  <span className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/45 text-white/95 backdrop-blur-md text-[10px] tracking-[0.08em]">
+                                    {statusLabel}
+                                  </span>
+                                )}
+                              </div>
+                            )}
 
-                            <div className="mt-3.5 space-y-1">
-                              <h2
-                                className={`font-bold tracking-[-0.03em] leading-[1.15] ${
-                                  isLead ? 'text-2xl' : 'text-[17px]'
-                                }`}
-                              >
-                                {item.title}
-                              </h2>
-                              <p className="text-[11px] tracking-[0.12em] uppercase text-[#767570] dark:text-[#8E8D88]">
-                                {group.year} · {catLabel}
-                              </p>
-                            </div>
+                            {/* 摄影/生活类：不展示评分，备注即短句或日期作标题 */}
+                            {isPhoto ? (
+                              <div className="mt-3 space-y-1">
+                                <h2
+                                  className={`font-serif tracking-[-0.01em] leading-[1.3] text-[#1D1D1F] dark:text-[#F4F3EF] ${
+                                    isLead ? 'text-xl' : 'text-[15px]'
+                                  }`}
+                                >
+                                  {photoNote || photoDate || item.title}
+                                </h2>
+                                <p className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88]/80 dark:text-[#767570]">
+                                  {photoNote && photoDate
+                                    ? `${photoDate} · ${catLabel}`
+                                    : `${group.year} · ${catLabel}`}
+                                </p>
+                              </div>
+                            ) : isGame ? (
+                              /* 游戏类：平台 + 游玩数据 + 精致星标评级 */
+                              <div className="mt-3.5 space-y-1.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <h2
+                                    className={`font-bold tracking-[-0.03em] leading-[1.15] ${
+                                      isLead ? 'text-2xl' : 'text-[17px]'
+                                    }`}
+                                  >
+                                    {item.title}
+                                  </h2>
+                                  {item.tier && (
+                                    <span className="shrink-0 mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-medium tracking-[0.06em] text-[#1D1D1F] dark:text-[#F4F3EF]">
+                                      <span className="text-[9px] text-[#002FA7] dark:text-[#6B8FFF]">★</span>
+                                      {item.tier}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] tracking-[0.06em] text-[#8E8D88] dark:text-[#767570]">
+                                  {gamePlatform && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Gamepad2 className="w-3 h-3 stroke-[1.75]" />
+                                      {gamePlatform}
+                                    </span>
+                                  )}
+                                  {typeof gameHours === 'number' && gameHours > 0 && (
+                                    <span>游玩 {gameHours} 小时</span>
+                                  )}
+                                  {gameAllAch && (
+                                    <span className="inline-flex items-center gap-0.5 text-[#1D1D1F]/80 dark:text-[#F4F3EF]/80">
+                                      <Trophy className="w-2.5 h-2.5 stroke-[1.75]" />
+                                      已全成就
+                                    </span>
+                                  )}
+                                  {!gamePlatform && !gameHours && !gameAllAch && (
+                                    <span className="uppercase tracking-[0.14em]">
+                                      {catLabel} · {group.year}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            ) : isMedia ? (
+                              /* 影视/书籍类：大字号标题 + 影视 · A级 · 2026 */
+                              <div className="mt-3.5 space-y-1">
+                                <h2
+                                  className={`font-bold tracking-[-0.03em] leading-[1.15] ${
+                                    isLead ? 'text-2xl' : 'text-[17px]'
+                                  }`}
+                                >
+                                  {item.title}
+                                </h2>
+                                <p className="text-[10px] tracking-[0.12em] text-[#8E8D88]/85 dark:text-[#767570]">
+                                  {[
+                                    catLabel,
+                                    item.tier ? `${item.tier}级` : null,
+                                    group.year,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              </div>
+                            ) : (
+                              /* 其他媒介（音乐等） */
+                              <div className="mt-3.5 space-y-1">
+                                <h2
+                                  className={`font-bold tracking-[-0.03em] leading-[1.15] ${
+                                    isLead ? 'text-2xl' : 'text-[17px]'
+                                  }`}
+                                >
+                                  {item.title}
+                                </h2>
+                                <p className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88]/80 dark:text-[#767570]">
+                                  {[
+                                    catLabel,
+                                    item.tier ? `${item.tier}级` : null,
+                                    group.year,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              </div>
+                            )}
                           </article>
                         );
                       })}
@@ -485,7 +611,7 @@ export function MemoLineApp() {
           )}
         </main>
 
-        {/* 底部：无 Tab 栏，唯一细长克莱因蓝悬浮 "+" */}
+        {/* 底部：无 Tab 栏，低调纯黑微毛玻璃悬浮 "+" */}
         <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40">
           <button
             type="button"
@@ -494,7 +620,7 @@ export function MemoLineApp() {
               setModalOpen(true);
             }}
             aria-label="新增藏品"
-            className="h-11 w-28 rounded-full bg-[#002FA7] text-white shadow-[0_12px_32px_rgba(0,47,167,0.35)] flex items-center justify-center hover:scale-[1.03] active:scale-[0.97] transition-transform"
+            className="h-11 w-24 rounded-full bg-[#111111]/88 dark:bg-[#F4F3EF]/90 text-white dark:text-[#111111] backdrop-blur-xl border border-white/10 dark:border-black/10 shadow-[0_12px_32px_rgba(0,0,0,0.22)] flex items-center justify-center hover:scale-[1.03] active:scale-[0.97] transition-transform"
           >
             <span className="text-2xl font-light leading-none">+</span>
           </button>

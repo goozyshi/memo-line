@@ -27,6 +27,8 @@ export interface RecordMetadata {
   creators?: string[];
   genres?: string[];
   platform?: string;
+  play_hours?: number;
+  all_achievements?: boolean;
 }
 
 export interface TimelineRecord {
