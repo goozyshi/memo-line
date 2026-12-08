@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Search, Trash2, X } from 'lucide-react';
 import { Cover } from './Cover';
+import { uploadPhotoToStorage } from '@/lib/storage';
 import {
   RECORD_TYPES,
   TIER_LIST,
@@ -20,6 +21,7 @@ import {
 
 interface RecordModalProps {
   open: boolean;
+  userId: string;
   initial?: TimelineRecord | null;
   defaultType?: RecordType;
   customTypes: CustomType[];
@@ -66,6 +68,7 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 
 export function RecordModal({
   open,
+  userId,
   initial,
   defaultType = 'movie_tv',
   customTypes,
@@ -95,13 +98,18 @@ export function RecordModal({
     initial?.cover_source ?? 'none'
   );
   const [metadata, setMetadata] = useState(initial?.metadata ?? {});
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     const nextType = initial?.type ?? defaultType;
     const matchedCustom = customTypes.find((c) => `custom:${c.id}` === nextType);
-    const shouldSkipSearch = Boolean(initial?.id) || Boolean(matchedCustom) || nextType === 'event';
+    const shouldSkipSearch =
+      Boolean(initial?.id) ||
+      Boolean(matchedCustom) ||
+      nextType === 'event' ||
+      nextType === 'photo';
 
     setStep(shouldSkipSearch ? 'form' : 'search');
     setRecordType(nextType);
@@ -180,13 +188,22 @@ export function RecordModal({
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploading(true);
     try {
-      const dataUrl = await compressImageToDataUrl(file);
-      setCoverUrl(dataUrl);
+      const maxWidth = recordType === 'photo' ? 1440 : 600;
+      const publicUrl = await uploadPhotoToStorage(file, userId, maxWidth);
+      setCoverUrl(publicUrl);
       setCoverSource('uploaded');
     } catch {
-      // Ignore invalid image files
+      try {
+        const dataUrl = await compressImageToDataUrl(file);
+        setCoverUrl(dataUrl);
+        setCoverSource('uploaded');
+      } catch {
+        // Ignore invalid image files
+      }
     } finally {
+      setUploading(false);
       e.target.value = '';
     }
   }
@@ -256,7 +273,7 @@ export function RecordModal({
                   onClick={() => {
                     setRecordType(t.id);
                     setCandidates([]);
-                    if (t.id === 'event') startManual('');
+                    if (t.id === 'event' || t.id === 'photo') startManual('');
                   }}
                   className={`min-h-[36px] px-3.5 rounded-full text-[13px] font-medium shrink-0 transition ${
                     recordType === t.id
@@ -366,10 +383,11 @@ export function RecordModal({
                 />
                 <button
                   type="button"
+                  disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="text-[11px] text-[#0071e3] dark:text-[#0a84ff]"
+                  className="text-[11px] text-[#0071e3] dark:text-[#0a84ff] disabled:opacity-50"
                 >
-                  换封面
+                  {uploading ? '上传中...' : recordType === 'photo' ? '选高清图' : '换封面'}
                 </button>
               </div>
 

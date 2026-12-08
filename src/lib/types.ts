@@ -1,4 +1,4 @@
-export type BuiltinRecordType = 'movie_tv' | 'music' | 'game' | 'book' | 'event';
+export type BuiltinRecordType = 'movie_tv' | 'music' | 'game' | 'book' | 'photo' | 'event';
 export type RecordType = BuiltinRecordType | string;
 
 export interface CustomType {
@@ -82,6 +82,7 @@ export const RECORD_TYPES: {
   { id: 'music', label: '音乐', placeholder: '输入专辑或歌手名搜索...', color: '#ff2d55' },
   { id: 'game', label: '游戏', placeholder: '输入游戏名搜索（支持 Steam 中文）...', color: '#5856d6' },
   { id: 'book', label: '书籍', placeholder: '输入书名或作者搜索...', color: '#ff9500' },
+  { id: 'photo', label: '摄影', placeholder: '直接上传高清照片并写一句标题...', color: '#111111' },
   { id: 'event', label: '事件', placeholder: '输入生活事件、旅行或课程...', color: '#34c759' },
 ];
 
@@ -99,6 +100,7 @@ export const RECORD_TYPE_LABEL: Record<string, string> = {
   music: '音乐',
   game: '游戏',
   book: '书籍',
+  photo: '摄影',
   event: '事件',
 };
 
@@ -130,6 +132,13 @@ const TYPE_STATUS_LABELS: Record<BuiltinRecordType, Record<RecordStatus, string>
     planned: '想读',
     revisited: '重读',
     dropped: '弃了',
+  },
+  photo: {
+    completed: '已拍',
+    in_progress: '修图中',
+    planned: '待拍',
+    revisited: '精选',
+    dropped: '归档',
   },
   event: {
     completed: '完成',

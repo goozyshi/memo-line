@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
 import { CustomTypeModal } from './CustomTypeModal';
+import { PhotoWall } from './PhotoWall';
 import { RecordModal } from './RecordModal';
 import { ShareModal } from './ShareModal';
 import { StatsView } from './StatsView';
@@ -37,7 +38,7 @@ export function MemoLineApp() {
   const [customTypes, setCustomTypes] = useState<CustomType[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [viewMode, setViewMode] = useState<'gallery' | 'tier' | 'stats'>('gallery');
+  const [viewMode, setViewMode] = useState<'gallery' | 'photos' | 'tier' | 'stats'>('gallery');
   const [typeFilter, setTypeFilter] = useState<RecordType | 'all'>('all');
   const [keyword, setKeyword] = useState('');
 
@@ -204,11 +205,15 @@ export function MemoLineApp() {
     setDrawerOpen(false);
   }
 
-  function switchView(next: 'gallery' | 'tier' | 'stats') {
+  function switchView(next: 'gallery' | 'photos' | 'tier' | 'stats') {
     setViewMode(next);
-    if (next === 'tier' && (typeFilter === 'all' || cycleTypeKeys.has(typeFilter))) {
+    if (next === 'photos') {
+      setTypeFilter('photo');
+    } else if (next === 'tier' && (typeFilter === 'all' || cycleTypeKeys.has(typeFilter))) {
       const firstNonCycle = records.find((r) => !cycleTypeKeys.has(r.type))?.type;
       setTypeFilter(firstNonCycle ?? 'movie_tv');
+    } else if (next === 'gallery' && typeFilter === 'photo') {
+      setTypeFilter('all');
     }
     setDrawerOpen(false);
   }
@@ -253,7 +258,9 @@ export function MemoLineApp() {
                     ? 'TIER ARCHIVE'
                     : viewMode === 'stats'
                       ? 'INDEX & STATS'
-                      : 'GALLERY',
+                      : viewMode === 'photos'
+                        ? 'PHOTO WALL'
+                        : 'GALLERY',
                   activeFilterLabel,
                 ]
                   .filter(Boolean)
@@ -297,6 +304,17 @@ export function MemoLineApp() {
               accentColor={activeAccentColor}
               activeCustomType={activeCustomType}
               onSelectRecord={(item) => setInspectItem(item)}
+            />
+          ) : viewMode === 'photos' ? (
+            <PhotoWall
+              records={filtered}
+              onEdit={(item) => {
+                setEditing(item);
+                setModalOpen(true);
+              }}
+              onShare={(item) =>
+                setShareTarget({ type: 'item', id: item.id, label: item.title })
+              }
             />
           ) : viewMode === 'tier' ? (
             <TierBoard
@@ -426,10 +444,11 @@ export function MemoLineApp() {
                   <div className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
                     视图
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
                         { id: 'gallery', label: '画廊' },
+                        { id: 'photos', label: '照片墙' },
                         { id: 'tier', label: '节奏榜' },
                         { id: 'stats', label: '统计' },
                       ] as const
@@ -499,6 +518,8 @@ export function MemoLineApp() {
                         type="button"
                         onClick={() => {
                           setTypeFilter(t.id);
+                          if (t.id === 'photo') setViewMode('photos');
+                          else if (viewMode === 'photos') setViewMode('gallery');
                           setDrawerOpen(false);
                         }}
                         className={`px-3 py-1.5 text-xs border transition-colors ${
@@ -704,8 +725,15 @@ export function MemoLineApp() {
 
       <RecordModal
         open={modalOpen}
+        userId={userId}
         initial={editing}
-        defaultType={typeFilter === 'all' ? 'movie_tv' : typeFilter}
+        defaultType={
+          viewMode === 'photos'
+            ? 'photo'
+            : typeFilter === 'all'
+              ? 'movie_tv'
+              : typeFilter
+        }
         customTypes={customTypes}
         onClose={() => setModalOpen(false)}
         onSave={handleSave}
