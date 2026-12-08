@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
+import { Cover } from './Cover';
 import {
   RECORD_TYPE_LABEL,
-  TIER_LIST,
   type CustomType,
   type TimelineRecord,
 } from '@/lib/types';
@@ -16,7 +16,7 @@ interface StatsViewProps {
   onSelectRecord: (record: TimelineRecord) => void;
 }
 
-type FilterKey = 'all' | 'movie_tv' | 'book' | 'game';
+type FilterKey = 'all' | 'movie_tv' | 'book' | 'game' | 'music' | 'photo';
 
 interface Palette {
   label: string;
@@ -27,9 +27,9 @@ interface Palette {
 const PALETTES: Record<FilterKey, Palette> = {
   all: {
     label: '全部',
-    // 浅米 -> 暖沙 -> 焦糖 -> 深琥珀
-    levels: ['#EADBC2', '#D9A86C', '#B86B2B', '#6E340C'],
-    textAccent: '#9A541C',
+    // 暖灰白 -> 亚麻灰 -> 暖褐灰 -> 深墨褐（与评级色系统一）
+    levels: ['#DED9D0', '#B0A79A', '#6E655A', '#2B2723'],
+    textAccent: '#2B2723',
   },
   movie_tv: {
     label: '影视',
@@ -49,9 +49,21 @@ const PALETTES: Record<FilterKey, Palette> = {
     levels: ['#DCD9F6', '#948BD9', '#574CB8', '#2C2273'],
     textAccent: '#483DA3',
   },
+  music: {
+    label: '音乐',
+    // 浅玫瑰 -> 珊瑚粉 -> 莓红 -> 深酒红
+    levels: ['#F2D2DC', '#DF8CA7', '#B34368', '#6B1734'],
+    textAccent: '#9A2E52',
+  },
+  photo: {
+    label: '摄影',
+    // 雾青 -> 鼠尾草 -> 松绿 -> 深墨绿
+    levels: ['#D3E0D7', '#8FB09C', '#4A735B', '#1F3E2D'],
+    textAccent: '#2F5B43',
+  },
 };
 
-const FILTER_KEYS: FilterKey[] = ['all', 'movie_tv', 'book', 'game'];
+const FILTER_KEYS: FilterKey[] = ['all', 'movie_tv', 'book', 'game', 'music', 'photo'];
 
 function toLocalISO(d: Date): string {
   const offset = d.getTimezoneOffset();
@@ -76,24 +88,43 @@ export function StatsView({
   activeCustomType,
   onSelectRecord,
 }: StatsViewProps) {
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const isCycleMode = Boolean(activeCustomType?.is_cycle);
-  const currentYear = new Date().getFullYear();
+
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<number>([currentYear]);
+    for (const r of records) {
+      const dateStr = r.completed_at || r.created_at?.slice(0, 10) || '';
+      const y = Number(dateStr.slice(0, 4));
+      if (y >= 1990 && y <= currentYear + 1) yearSet.add(y);
+    }
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }, [records, currentYear]);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el) {
       el.scrollLeft = el.scrollWidth;
     }
-  }, [filter, isCycleMode, records.length]);
+  }, [filter, isCycleMode, selectedYear, records.length]);
 
   const scopedRecords = useMemo(() => {
     if (isCycleMode || filter === 'all') return records;
     return records.filter((r) => r.type === filter);
   }, [records, filter, isCycleMode]);
+
+  const yearRecords = useMemo(() => {
+    const yearPrefix = `${selectedYear}-`;
+    return scopedRecords.filter((r) => {
+      const dateKey = r.completed_at || r.created_at?.slice(0, 10) || '';
+      return dateKey.startsWith(yearPrefix);
+    });
+  }, [scopedRecords, selectedYear]);
 
   const dayMap = useMemo(() => {
     const map = new Map<string, TimelineRecord[]>();
@@ -107,14 +138,23 @@ export function StatsView({
     return map;
   }, [scopedRecords]);
 
-  // 52 周 × 7 天 Dot Matrix
+  // 52 周 × 7 天 Dot Matrix（当年展示近 52 周，历史年份展示该年全年）
   const { weeks, monthLabels } = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const totalWeeks = 52;
-    const start = new Date(today);
-    start.setDate(today.getDate() - (totalWeeks * 7 - 1));
+    let start: Date;
+    let end: Date;
+
+    if (selectedYear === currentYear) {
+      end = today;
+      start = new Date(today);
+      start.setDate(today.getDate() - (52 * 7 - 1));
+    } else {
+      start = new Date(selectedYear, 0, 1);
+      end = new Date(selectedYear, 11, 31);
+    }
+
     const startWeekday = (start.getDay() + 6) % 7; // Monday = 0
     start.setDate(start.getDate() - startWeekday);
 
@@ -124,7 +164,7 @@ export function StatsView({
 
     const cursor = new Date(start);
     let wIdx = 0;
-    while (cursor <= today) {
+    while (cursor <= end) {
       const week: { date: string; count: number }[] = [];
       const firstDayMonth = cursor.getMonth();
       if (firstDayMonth !== lastMonth) {
@@ -137,7 +177,10 @@ export function StatsView({
 
       for (let i = 0; i < 7; i++) {
         const iso = toLocalISO(cursor);
-        const inRange = cursor <= today;
+        const inRange =
+          selectedYear === currentYear
+            ? cursor <= end
+            : cursor.getFullYear() === selectedYear;
         week.push({
           date: iso,
           count: inRange ? (dayMap.get(iso)?.length ?? 0) : -1,
@@ -149,21 +192,16 @@ export function StatsView({
     }
 
     return { weeks: weekList, monthLabels: labels };
-  }, [dayMap]);
+  }, [dayMap, selectedYear, currentYear]);
 
   // 年度极简核心统计
   const summary = useMemo(() => {
-    const yearPrefix = `${currentYear}-`;
-    let yearCount = 0;
     const activeDaySet = new Set<string>();
     const typeCounts = new Map<string, number>();
 
-    for (const r of scopedRecords) {
+    for (const r of yearRecords) {
       const dateKey = r.completed_at || r.created_at?.slice(0, 10) || '';
-      if (dateKey.startsWith(yearPrefix)) {
-        yearCount += 1;
-        activeDaySet.add(dateKey);
-      }
+      if (dateKey) activeDaySet.add(dateKey);
       typeCounts.set(r.type, (typeCounts.get(r.type) ?? 0) + 1);
     }
 
@@ -177,13 +215,29 @@ export function StatsView({
     }
 
     return {
-      yearCount,
+      yearCount: yearRecords.length,
       activeDays: activeDaySet.size,
       topTypeLabel: topType
         ? (RECORD_TYPE_LABEL[topType] ?? activeCustomType?.name ?? '记录')
         : '—',
     };
-  }, [scopedRecords, currentYear, activeCustomType]);
+  }, [yearRecords, activeCustomType]);
+
+  // 年度精选 Top Picks（S/A 级最多 5 件，S 优先，其次按日期倒序）
+  const topPicks = useMemo(() => {
+    if (isCycleMode) return [];
+    const tierWeight: Record<string, number> = { S: 2, A: 1 };
+    return yearRecords
+      .filter((r) => r.tier === 'S' || r.tier === 'A')
+      .sort((a, b) => {
+        const diff = (tierWeight[b.tier ?? ''] ?? 0) - (tierWeight[a.tier ?? ''] ?? 0);
+        if (diff !== 0) return diff;
+        const da = a.completed_at || a.created_at || '';
+        const db = b.completed_at || b.created_at || '';
+        return db.localeCompare(da);
+      })
+      .slice(0, 5);
+  }, [yearRecords, isCycleMode]);
 
   const cycleStats = useMemo(() => {
     if (!isCycleMode) return null;
@@ -221,9 +275,6 @@ export function StatsView({
       if (d > 0) rawGaps.push(d);
     }
 
-    // 业界标准周期预测（Apple Health / Flo 思路）：
-    // 1. 中位数基准剔除明显漏记/误记的离群值（如 54 天漏记）
-    // 2. 对近 6 个有效周期做线性加权平均（近期权重更高）
     let avgDays: number | null = null;
     let varianceDays = 0;
     if (rawGaps.length > 0) {
@@ -280,17 +331,6 @@ export function StatsView({
     };
   }, [records, isCycleMode]);
 
-  const tierStats = useMemo(() => {
-    const counts: Record<string, number> = {};
-    let total = 0;
-    for (const r of scopedRecords) {
-      if (!r.tier) continue;
-      counts[r.tier] = (counts[r.tier] ?? 0) + 1;
-      total += 1;
-    }
-    return { counts, total };
-  }, [scopedRecords]);
-
   const palette = PALETTES[filter];
   const selectedRecords = selectedDay ? (dayMap.get(selectedDay) ?? []) : [];
 
@@ -303,10 +343,9 @@ export function StatsView({
 
     return (
       <div className="space-y-10 pb-12">
-        {/* 1. 核心数据卡片：预测下一次（最显眼）+ 当前状态 + 平均周期 */}
         <section className="space-y-3">
           <div className="p-6 border border-black/[0.08] dark:border-white/[0.1] bg-white/50 dark:bg-white/[0.03] space-y-2">
-            <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+            <p className="text-[10px] tracking-[0.22em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
               NEXT PREDICTION
             </p>
             {cycleStats.nextDateLabel ? (
@@ -317,7 +356,7 @@ export function StatsView({
                 >
                   预计 {cycleStats.nextDateLabel}
                 </p>
-                <p className="text-xs tracking-[0.06em] text-[#767570] dark:text-[#8E8D88]">
+                <p className="text-xs tracking-[0.06em] text-[#5C5B57] dark:text-[#A1A09A]">
                   {cycleStats.daysUntilNext !== null && cycleStats.daysUntilNext > 0
                     ? `还有 ${cycleStats.daysUntilNext} 天`
                     : cycleStats.daysUntilNext === 0
@@ -327,7 +366,7 @@ export function StatsView({
                 </p>
               </div>
             ) : (
-              <p className="font-serif text-2xl text-[#8E8D88]">
+              <p className="font-serif text-2xl text-[#5C5B57] dark:text-[#A1A09A]">
                 记录满 2 次后自动预测
               </p>
             )}
@@ -335,7 +374,7 @@ export function StatsView({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="p-4 border border-black/[0.07] dark:border-white/[0.08] space-y-1">
-              <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+              <p className="text-[10px] tracking-[0.18em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                 当前状态
               </p>
               <p className="font-serif text-2xl">
@@ -345,7 +384,7 @@ export function StatsView({
               </p>
             </div>
             <div className="p-4 border border-black/[0.07] dark:border-white/[0.08] space-y-1">
-              <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+              <p className="text-[10px] tracking-[0.18em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                 平均周期
               </p>
               <p className="font-serif text-2xl">
@@ -355,10 +394,9 @@ export function StatsView({
           </div>
         </section>
 
-        {/* 2. 周期进度条 + 近几次跨度时间轴 */}
         {cycleStats.avgDays && cycleStats.daysSinceLast !== null && (
           <section className="space-y-3">
-            <div className="flex items-center justify-between text-[11px] text-[#8E8D88]">
+            <div className="flex items-center justify-between text-xs text-[#5C5B57] dark:text-[#A1A09A]">
               <span>当前周期进度</span>
               <span>
                 {cycleStats.daysSinceLast} / {cycleStats.avgDays} 天
@@ -366,7 +404,7 @@ export function StatsView({
             </div>
             <div className="h-1.5 w-full rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
               <div
-                className="h-full rounded-full transition-all duration-500"
+                className="h-full rounded-full transition-all duration-500 motion-reduce:transition-none"
                 style={{
                   width: `${progressPct}%`,
                   backgroundColor: accentColor,
@@ -378,7 +416,7 @@ export function StatsView({
 
         {cycleStats.recentTimeline.length > 0 && (
           <section className="space-y-4">
-            <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+            <p className="text-[10px] tracking-[0.2em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
               CYCLE TIMELINE
             </p>
             <div ref={scrollRef} className="overflow-x-auto no-scrollbar py-2">
@@ -396,7 +434,7 @@ export function StatsView({
                     </div>
                     {idx < cycleStats.recentTimeline.length - 1 && (
                       <div className="flex flex-col items-center px-3 -mt-5">
-                        <span className="text-[10px] text-[#8E8D88] mb-1">
+                        <span className="text-[10px] text-[#5C5B57] dark:text-[#A1A09A] mb-1">
                           {node.gapToNext ? `${node.gapToNext} 天` : ''}
                         </span>
                         <div className="w-16 h-px bg-black/15 dark:bg-white/15" />
@@ -409,13 +447,12 @@ export function StatsView({
           </section>
         )}
 
-        {/* 3. 极简记录列表（左侧日期+备注，右侧 hover 浮现编辑图标） */}
         <section className="space-y-3 pt-4 border-t border-black/[0.07] dark:border-white/[0.08]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+          <p className="text-[10px] tracking-[0.2em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
             RECENT RECORDS
           </p>
           {cycleStats.descRecords.length === 0 ? (
-            <p className="text-xs text-[#8E8D88] py-4">
+            <p className="text-xs text-[#5C5B57] dark:text-[#A1A09A] py-4">
               点击下方「记录今天」开始第一条周期记录
             </p>
           ) : (
@@ -437,12 +474,12 @@ export function StatsView({
                         {shortDate || '—'}
                       </p>
                       {item.notes && (
-                        <p className="text-xs text-[#8E8D88] truncate">
+                        <p className="text-xs text-[#5C5B57] dark:text-[#A1A09A] truncate">
                           {item.notes}
                         </p>
                       )}
                     </div>
-                    <Pencil className="w-3.5 h-3.5 text-[#8E8D88] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shrink-0" />
+                    <Pencil className="w-3.5 h-3.5 text-[#5C5B57] dark:text-[#A1A09A] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shrink-0" />
                   </button>
                 );
               })}
@@ -454,120 +491,178 @@ export function StatsView({
   }
 
   return (
-    <div className="space-y-12 pb-8">
+    <div className="space-y-10 pb-8">
+      {/* 年份切换器 */}
+      {availableYears.length > 1 && (
+        <div
+          role="tablist"
+          aria-label="选择回顾年份"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar"
+        >
+          {availableYears.map((year) => {
+            const active = selectedYear === year;
+            return (
+              <button
+                key={year}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setSelectedYear(year);
+                  setSelectedDay(null);
+                }}
+                className={`min-h-[36px] px-3.5 py-1.5 text-xs tabular-nums tracking-[0.12em] border transition-colors motion-reduce:transition-none shrink-0 ${
+                  active
+                    ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-semibold'
+                    : 'border-black/15 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:border-[#111111] dark:hover:border-white'
+                }`}
+              >
+                {year}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* 顶部极简大数字（Minimal Stats） */}
       <section className="space-y-6">
-        <div className="flex items-end justify-between gap-4 border-b border-black/[0.07] dark:border-white/[0.08] pb-6">
+        <div className="flex items-end justify-between gap-4 border-b border-black/[0.08] dark:border-white/[0.10] pb-6">
           <div>
-            <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
-              {currentYear} ARCHIVE IMPRINT
+            <p className="text-[11px] tracking-[0.2em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+              {selectedYear} ARCHIVE IMPRINT
             </p>
             <div className="mt-2 flex items-baseline gap-2.5">
               <span
                 className="font-serif text-6xl sm:text-7xl tracking-[-0.04em] leading-none"
-                style={{ color: isCycleMode ? accentColor : palette.textAccent }}
+                style={{ color: palette.textAccent }}
               >
                 {summary.yearCount}
               </span>
-              <span className="text-xs tracking-[0.14em] text-[#767570] dark:text-[#8E8D88]">
+              <span className="text-xs tracking-[0.14em] text-[#5C5B57] dark:text-[#A1A09A]">
                 次印记
               </span>
             </div>
           </div>
 
           <div className="text-right space-y-2">
-            {isCycleMode && cycleStats ? (
-              <>
-                <div>
-                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
-                    距上次
-                  </p>
-                  <p className="font-serif text-2xl leading-tight">
-                    {cycleStats.daysSinceLast ?? '—'}
-                    <span className="text-xs ml-0.5 text-[#8E8D88]">天</span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
-                    平均周期
-                  </p>
-                  <p className="text-sm font-medium text-[#3A3A38] dark:text-[#C8C7C2]">
-                    {cycleStats.avgDays ? `${cycleStats.avgDays} 天` : '—'}
-                  </p>
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
-                    活跃天数
-                  </p>
-                  <p className="font-serif text-2xl leading-tight">
-                    {summary.activeDays}
-                    <span className="text-xs ml-0.5 text-[#8E8D88]">天</span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
-                    最常记录
-                  </p>
-                  <p className="text-sm font-medium text-[#3A3A38] dark:text-[#C8C7C2]">
-                    {summary.topTypeLabel}
-                  </p>
-                </div>
-              </>
-            )}
+            <div>
+              <p className="text-[10px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                活跃天数
+              </p>
+              <p className="font-serif text-2xl leading-tight">
+                {summary.activeDays}
+                <span className="text-xs ml-0.5 text-[#5C5B57] dark:text-[#A1A09A]">天</span>
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                最常记录
+              </p>
+              <p className="text-sm font-medium text-[#2A2A28] dark:text-[#D5D4CE]">
+                {summary.topTypeLabel}
+              </p>
+            </div>
           </div>
         </div>
 
         {/* 分类切换（Multi-type Filter） */}
-        {!isCycleMode && (
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-5">
-              {FILTER_KEYS.map((key) => {
-                const active = filter === key;
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4 overflow-x-auto no-scrollbar">
+            {FILTER_KEYS.map((key) => {
+              const active = filter === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setFilter(key);
+                    setSelectedDay(null);
+                  }}
+                  className={`relative min-h-[36px] pb-1.5 text-xs tracking-[0.14em] shrink-0 transition-colors motion-reduce:transition-none ${
+                    active
+                      ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
+                      : 'text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                  }`}
+                >
+                  {PALETTES[key].label}
+                  {active && (
+                    <span
+                      className="absolute left-0 right-0 bottom-0 h-[1.5px] rounded-full"
+                      style={{ backgroundColor: PALETTES[key].textAccent }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 年度精选 Top Picks */}
+      {topPicks.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-baseline justify-between">
+            <div>
+              <p className="text-[10px] tracking-[0.22em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                {selectedYear} TOP PICKS
+              </p>
+              <h2 className="mt-0.5 font-serif text-xl tracking-[-0.01em] text-[#111111] dark:text-[#F4F3EF]">
+                年度精选
+              </h2>
+            </div>
+            <span className="text-[11px] tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
+              S / A · {String(topPicks.length).padStart(2, '0')}
+            </span>
+          </div>
+
+          <div className="relative -mx-6">
+            <div className="no-scrollbar px-6 pr-12 flex items-start gap-4 overflow-x-auto pb-2">
+              {topPicks.map((item) => {
+                const catLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
                 return (
                   <button
-                    key={key}
+                    key={item.id}
                     type="button"
-                    onClick={() => {
-                      setFilter(key);
-                      setSelectedDay(null);
-                    }}
-                    className={`relative pb-1.5 text-xs tracking-[0.14em] transition-colors ${
-                      active
-                        ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
-                        : 'text-[#8E8D88] hover:text-[#3A3A38] dark:hover:text-[#C8C7C2]'
-                    }`}
+                    onClick={() => onSelectRecord(item)}
+                    className="shrink-0 w-28 text-left group"
                   >
-                    {PALETTES[key].label}
-                    {active && (
-                      <span
-                        className="absolute left-0 right-0 bottom-0 h-[1.5px] rounded-full"
-                        style={{ backgroundColor: PALETTES[key].textAccent }}
+                    <div className="relative rounded-sm overflow-hidden shadow-[0_12px_28px_rgba(0,0,0,0.09)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
+                      <Cover
+                        title={item.title}
+                        coverUrl={item.cover_url}
+                        recordType={item.type}
+                        categoryLabel={catLabel}
+                        gallery
+                        className={
+                          item.type === 'music'
+                            ? 'w-28 aspect-square'
+                            : 'w-28 aspect-[2/3]'
+                        }
                       />
-                    )}
+                      {item.tier && (
+                        <span className="absolute top-2 left-2 px-1.5 py-0.5 bg-[#111111]/80 text-[#F7F6F2] text-[10px] font-semibold tracking-[0.08em]">
+                          {item.tier}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-2.5 text-xs font-medium truncate text-[#111111] dark:text-[#F4F3EF] group-hover:text-[#002FA7] dark:group-hover:text-[#6B8FFF] transition-colors">
+                      {item.title}
+                    </p>
+                    <p className="text-[10px] tracking-[0.1em] text-[#5C5B57] dark:text-[#A1A09A]">
+                      {catLabel}
+                    </p>
                   </button>
                 );
               })}
             </div>
-
-            {/* 图例 */}
-            <div className="hidden sm:flex items-center gap-1.5 text-[10px] text-[#8E8D88]">
-              <span>少</span>
-              <span className="w-2 h-2 rounded-full bg-black/[0.06] dark:bg-white/[0.07]" />
-              {palette.levels.map((hex) => (
-                <span
-                  key={hex}
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: hex }}
-                />
-              ))}
-              <span>多</span>
-            </div>
+            {/* 右侧透明渐变遮罩，提示可横向滑动 */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#F7F6F2] dark:from-[#0B0B0C] to-transparent"
+            />
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* 52 周圆点矩阵（Dot Matrix / 时间温度计） */}
       <section className="space-y-4">
@@ -579,7 +674,7 @@ export function StatsView({
                 <span
                   key={`${m.weekIndex}-${m.text}`}
                   style={{ left: `${m.weekIndex * 14}px` }}
-                  className="absolute top-0 text-[9px] tracking-[0.06em] text-[#8E8D88]"
+                  className="absolute top-0 text-[9px] tracking-[0.06em] text-[#5C5B57] dark:text-[#A1A09A]"
                 >
                   {m.text}
                 </span>
@@ -588,7 +683,7 @@ export function StatsView({
 
             <div className="flex items-start gap-2">
               {/* 星期刻度 */}
-              <div className="grid grid-rows-7 gap-[4px] text-[9px] leading-[10px] text-[#8E8D88]/80 pr-1 select-none">
+              <div className="grid grid-rows-7 gap-[3px] text-[9px] leading-[11px] text-[#5C5B57] dark:text-[#A1A09A] pr-1 select-none">
                 <span>一</span>
                 <span />
                 <span>三</span>
@@ -599,38 +694,29 @@ export function StatsView({
               </div>
 
               {/* 52 周圆点矩阵 */}
-              <div className="flex gap-[4px]">
+              <div className="flex gap-[3px]">
                 {weeks.map((week, wIdx) => (
-                  <div key={wIdx} className="grid grid-rows-7 gap-[4px]">
+                  <div key={wIdx} className="grid grid-rows-7 gap-[3px]">
                     {week.map((cell) => {
                       if (cell.count < 0) {
-                        return <div key={cell.date} className="w-[10px] h-[10px]" />;
+                        return <div key={cell.date} className="w-[11px] h-[11px]" />;
                       }
                       const isSelected = selectedDay === cell.date;
-                      const dotColor = getDotColor(
-                        cell.count,
-                        palette,
-                        isCycleMode ? accentColor : undefined
-                      );
+                      const dotColor = getDotColor(cell.count, palette);
 
                       return (
                         <button
                           key={cell.date}
                           type="button"
                           title={`${cell.date} · ${cell.count} 条记录`}
+                          aria-label={`${cell.date} ${cell.count} 条记录`}
                           onClick={() =>
                             setSelectedDay(isSelected ? null : cell.date)
                           }
-                          style={{
-                            backgroundColor: dotColor,
-                            opacity:
-                              isCycleMode && cell.count > 0
-                                ? Math.min(1, 0.35 + cell.count * 0.25)
-                                : 1,
-                          }}
-                          className={`w-[10px] h-[10px] rounded-full transition-transform duration-200 ${
+                          style={{ backgroundColor: dotColor }}
+                          className={`w-[11px] h-[11px] rounded-full transition-transform duration-200 motion-reduce:transition-none ${
                             cell.count === 0
-                              ? 'bg-black/[0.055] dark:bg-white/[0.065]'
+                              ? 'bg-black/[0.06] dark:bg-white/[0.08]'
                               : 'hover:scale-125'
                           } ${
                             isSelected
@@ -647,40 +733,38 @@ export function StatsView({
           </div>
         </div>
 
-        {/* 移动端图例 */}
-        {!isCycleMode && (
-          <div className="flex sm:hidden items-center justify-end gap-1.5 text-[10px] text-[#8E8D88]">
-            <span>少</span>
-            <span className="w-2 h-2 rounded-full bg-black/[0.06] dark:bg-white/[0.07]" />
-            {palette.levels.map((hex) => (
-              <span
-                key={hex}
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: hex }}
-              />
-            ))}
-            <span>多</span>
-          </div>
-        )}
+        {/* 图例 */}
+        <div className="flex items-center justify-end gap-1.5 text-[10px] text-[#5C5B57] dark:text-[#A1A09A]">
+          <span>少</span>
+          <span className="w-2 h-2 rounded-full bg-black/[0.06] dark:bg-white/[0.07]" />
+          {palette.levels.map((hex) => (
+            <span
+              key={hex}
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: hex }}
+            />
+          ))}
+          <span>多</span>
+        </div>
 
         {/* 点击圆点后展开当日极简印记 */}
         {selectedDay && (
-          <div className="pt-4 border-t border-black/[0.07] dark:border-white/[0.08] space-y-3">
+          <div className="pt-4 border-t border-black/[0.08] dark:border-white/[0.10] space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] tracking-[0.16em] uppercase text-[#8E8D88]">
+              <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                 {selectedDay} · {selectedRecords.length} 条记录
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedDay(null)}
-                className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88] hover:text-[#111111] dark:hover:text-white"
+                className="text-xs tracking-[0.1em] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-white py-1 px-2"
               >
                 收起
               </button>
             </div>
 
             {selectedRecords.length === 0 ? (
-              <p className="text-xs text-[#8E8D88] py-2">这一天安静留白。</p>
+              <p className="text-xs text-[#5C5B57] dark:text-[#A1A09A] py-2">这一天安静留白。</p>
             ) : (
               <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
                 {selectedRecords.map((item) => (
@@ -694,12 +778,12 @@ export function StatsView({
                       <p className="text-sm font-medium truncate group-hover:opacity-70 transition-opacity">
                         {item.title}
                       </p>
-                      <p className="text-[10px] tracking-[0.12em] text-[#8E8D88]">
+                      <p className="text-[11px] tracking-[0.08em] text-[#5C5B57] dark:text-[#A1A09A]">
                         {RECORD_TYPE_LABEL[item.type] ?? activeCustomType?.name ?? '记录'}
                         {item.tier ? ` · ${item.tier}级` : ''}
                       </p>
                     </div>
-                    <span className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88] shrink-0">
+                    <span className="text-[11px] tracking-[0.12em] uppercase text-[#5C5B57] dark:text-[#A1A09A] shrink-0">
                       查看 →
                     </span>
                   </button>
@@ -709,88 +793,6 @@ export function StatsView({
           </div>
         )}
       </section>
-
-      {/* 周期模式：直接展示最近记录列表与间隔天数 */}
-      {isCycleMode && records.length > 0 && (
-        <section className="space-y-3 pt-4 border-t border-black/[0.07] dark:border-white/[0.08]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
-            RECENT RECORDS
-          </p>
-          <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
-            {[...records]
-              .sort((a, b) =>
-                (b.completed_at ?? '').localeCompare(a.completed_at ?? '')
-              )
-              .map((item, idx, arr) => {
-                const prev = arr[idx + 1];
-                let gapDays: number | null = null;
-                if (item.completed_at && prev?.completed_at) {
-                  const cur = new Date(item.completed_at + 'T00:00:00').getTime();
-                  const old = new Date(prev.completed_at + 'T00:00:00').getTime();
-                  const diff = Math.round((cur - old) / 86_400_000);
-                  if (diff > 0) gapDays = diff;
-                }
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectRecord(item)}
-                    className="w-full py-3 flex items-center justify-between gap-4 text-left group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: accentColor }}
-                      />
-                      <span className="font-serif text-base tracking-[-0.01em]">
-                        {item.completed_at ?? '—'}
-                      </span>
-                      {item.notes && (
-                        <span className="text-xs text-[#8E8D88] truncate">
-                          {item.notes}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] tracking-[0.08em] text-[#8E8D88] shrink-0">
-                      {gapDays ? `间隔 ${gapDays} 天` : '首次'}
-                    </span>
-                  </button>
-                );
-              })}
-          </div>
-        </section>
-      )}
-
-      {/* 极简评级分布（仅在有评级记录时展示） */}
-      {!isCycleMode && tierStats.total > 0 && (
-        <section className="space-y-3 pt-4 border-t border-black/[0.07] dark:border-white/[0.08]">
-          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
-            TIER SPECTRUM
-          </p>
-          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/[0.06] gap-0.5">
-            {TIER_LIST.map((tier, idx) => {
-              const count = tierStats.counts[tier] ?? 0;
-              if (count === 0) return null;
-              const pct = (count / tierStats.total) * 100;
-              const color = palette.levels[Math.max(0, 3 - idx)] ?? palette.levels[0];
-              return (
-                <div
-                  key={tier}
-                  style={{ width: `${pct}%`, backgroundColor: color }}
-                  title={`${tier} 级 · ${count}`}
-                />
-              );
-            })}
-          </div>
-          <div className="flex items-center justify-between text-[10px] tracking-[0.12em] text-[#8E8D88]">
-            {TIER_LIST.map((tier) => (
-              <span key={tier}>
-                {tier} · {tierStats.counts[tier] ?? 0}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

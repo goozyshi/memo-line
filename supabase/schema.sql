@@ -449,3 +449,54 @@ grant execute on function public.get_friend_archive(uuid) to authenticated;
 
 -- 6. 分享链接有效期支持
 alter table public.share_links add column if not exists expires_at timestamptz;
+
+-- 7. 私有化 photos 存储桶与对象级 RLS 策略（在 Supabase SQL Editor 中执行）
+update storage.buckets
+set public = false
+where id = 'photos';
+
+drop policy if exists "photos_owner_insert" on storage.objects;
+create policy "photos_owner_insert" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "photos_owner_update" on storage.objects;
+create policy "photos_owner_update" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "photos_owner_delete" on storage.objects;
+create policy "photos_owner_delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "photos_owner_and_friends_select" on storage.objects;
+create policy "photos_owner_and_friends_select" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'photos'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or exists (
+        select 1 from public.friendships f
+        where f.status = 'accepted'
+          and (
+            (f.requester_id = auth.uid() and f.addressee_id::text = (storage.foldername(name))[1])
+            or (f.addressee_id = auth.uid() and f.requester_id::text = (storage.foldername(name))[1])
+          )
+      )
+    )
+  );

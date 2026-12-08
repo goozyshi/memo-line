@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Gamepad2, Link2, LogOut, Pencil, Search, Trophy, Users, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { deletePhotoFromStorage } from '@/lib/storage';
+import { deletePhotoFromStorage, resolveSignedUrls, toCanonicalStorageUrl } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
 import { CustomTypeModal } from './CustomTypeModal';
 import { FriendsModal } from './FriendsModal';
 import { PhotoWall } from './PhotoWall';
 import { RecordModal } from './RecordModal';
+import { SearchSheet } from './SearchSheet';
 import { ShareManageModal } from './ShareManageModal';
 import { ShareModal } from './ShareModal';
 import { StatsView } from './StatsView';
@@ -22,6 +23,7 @@ import {
   recordsToCsv,
   type CustomType,
   type FriendSummary,
+  type RecordStatus,
   type RecordType,
   type Tier,
   type TimelineRecord,
@@ -59,7 +61,9 @@ export function MemoLineApp() {
 
   const [viewMode, setViewMode] = useState<'gallery' | 'photos' | 'tier' | 'stats'>('gallery');
   const [typeFilter, setTypeFilter] = useState<RecordType | 'all'>('all');
-  const [keyword, setKeyword] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInitialStatus, setSearchInitialStatus] = useState<RecordStatus | 'all'>('all');
+  const [searchInitialTag, setSearchInitialTag] = useState<string | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inspectItem, setInspectItem] = useState<TimelineRecord | null>(null);
@@ -82,6 +86,12 @@ export function MemoLineApp() {
   const [quickCycleNote, setQuickCycleNote] = useState('');
   const [quickCycleSaving, setQuickCycleSaving] = useState(false);
 
+  const openSearch = useCallback((opts?: { status?: RecordStatus | 'all'; tag?: string | null }) => {
+    setSearchInitialStatus(opts?.status ?? 'all');
+    setSearchInitialTag(opts?.tag ?? null);
+    setSearchOpen(true);
+  }, []);
+
   const fetchAll = useCallback(async () => {
     setLoading(true);
     const supabase = createClient();
@@ -96,7 +106,9 @@ export function MemoLineApp() {
         .select('*')
         .order('created_at', { ascending: true }),
     ]);
-    setRecords((recRes.data as TimelineRecord[]) ?? []);
+    const rawRecords = (recRes.data as TimelineRecord[]) ?? [];
+    const signedRecords = await resolveSignedUrls(rawRecords);
+    setRecords(signedRecords);
     if (!ctRes.error) {
       setCustomTypes((ctRes.data as CustomType[]) ?? []);
     }
@@ -116,11 +128,11 @@ export function MemoLineApp() {
     } | null;
     if (payload) {
       setVisitingFriend(friend);
-      setRecords(payload.records ?? []);
+      const signedRecords = await resolveSignedUrls(payload.records ?? []);
+      setRecords(signedRecords);
       setCustomTypes(payload.custom_types ?? []);
       setTypeFilter('all');
       setViewMode('gallery');
-      setKeyword('');
     }
     setLoading(false);
   }, []);
@@ -164,28 +176,54 @@ export function MemoLineApp() {
     checkSession();
   }, [checkSession]);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [viewMode, typeFilter]);
+
   const cycleTypeKeys = useMemo(
     () => new Set(customTypes.filter((c) => c.is_cycle).map((c) => `custom:${c.id}`)),
     [customTypes]
   );
 
+  const nonCycleCustomTypes = useMemo(
+    () => customTypes.filter((c) => !c.is_cycle),
+    [customTypes]
+  );
+
+  const cycleCustomTypes = useMemo(
+    () => customTypes.filter((c) => c.is_cycle),
+    [customTypes]
+  );
+
   const filtered = useMemo(() => {
     const mediaTypes = new Set(['movie_tv', 'book', 'game', 'music']);
-    const q = keyword.trim().toLowerCase();
     return records.filter((r) => {
       // 节奏榜严格只展示媒体档案，绝不混入生活照片、事件或周期记录
       if (viewMode === 'tier' && !mediaTypes.has(r.type)) return false;
-      if (viewMode === 'gallery' && typeFilter === 'all' && cycleTypeKeys.has(r.type)) {
+      if (
+        (viewMode === 'gallery' || viewMode === 'stats') &&
+        typeFilter === 'all' &&
+        cycleTypeKeys.has(r.type)
+      ) {
         return false;
       }
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
-      if (q) {
-        const hay = `${r.title} ${r.notes ?? ''} ${(r.tags ?? []).join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       return true;
     });
-  }, [records, typeFilter, keyword, viewMode, cycleTypeKeys]);
+  }, [records, typeFilter, viewMode, cycleTypeKeys]);
+
+  const onThisDayRecords = useMemo(() => {
+    if (viewMode !== 'gallery' || typeFilter !== 'all' || records.length === 0) return [];
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const mmdd = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return records.filter((r) => {
+      if (cycleTypeKeys.has(r.type)) return false;
+      if (!r.completed_at || r.completed_at.length < 10) return false;
+      const y = Number(r.completed_at.slice(0, 4));
+      return y > 0 && y < curYear && r.completed_at.slice(5, 10) === mmdd;
+    });
+  }, [records, viewMode, typeFilter, cycleTypeKeys]);
 
   const groupedByMonth = useMemo(() => {
     const map = new Map<string, { year: string; month: string; items: TimelineRecord[] }>();
@@ -215,10 +253,14 @@ export function MemoLineApp() {
     if (!userId) return;
     const supabase = createClient();
     const { id, ...rest } = payload;
+    const normalized = {
+      ...rest,
+      cover_url: toCanonicalStorageUrl(rest.cover_url),
+    };
     if (id) {
-      await supabase.from('records').update(rest).eq('id', id);
+      await supabase.from('records').update(normalized).eq('id', id);
     } else {
-      await supabase.from('records').insert({ ...rest, user_id: userId });
+      await supabase.from('records').insert({ ...normalized, user_id: userId });
     }
     await fetchAll();
   }
@@ -228,7 +270,13 @@ export function MemoLineApp() {
     const supabase = createClient();
     await supabase
       .from('records')
-      .insert(payloads.map((p) => ({ ...p, user_id: userId })));
+      .insert(
+        payloads.map((p) => ({
+          ...p,
+          cover_url: toCanonicalStorageUrl(p.cover_url),
+          user_id: userId,
+        }))
+      );
     await fetchAll();
   }
 
@@ -393,97 +441,116 @@ export function MemoLineApp() {
             <button
               type="button"
               onClick={exitFriendVisit}
-              className="px-3 py-1.5 rounded-full border border-black/15 dark:border-white/20 text-[10px] tracking-[0.16em] uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-full border border-black/15 dark:border-white/20 text-[11px] tracking-[0.14em] uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors"
             >
               返回我的
             </button>
           ) : (
-            !cycleTypeKeys.has(typeFilter) && (
-            <button
-              type="button"
-              onClick={() => {
-                const currentFilter =
-                  viewMode === 'photos'
-                    ? 'photo'
-                    : typeFilter === 'all'
-                      ? null
-                      : typeFilter;
-                const label =
-                  currentFilter === 'photo'
-                    ? '照片墙'
-                    : viewMode === 'tier' && currentFilter
-                      ? `${getTypeLabel(currentFilter, customTypes)}节奏榜`
-                      : currentFilter
-                        ? `${getTypeLabel(currentFilter, customTypes)}藏品`
-                        : displayName;
-                setShareTarget({
-                  type: 'timeline',
-                  id: null,
-                  filterType: currentFilter,
-                  viewHint:
-                    viewMode === 'photos'
-                      ? 'photos'
-                      : viewMode === 'tier'
-                        ? 'tier'
-                        : 'gallery',
-                  label,
-                });
-              }}
-              aria-label="分享当前视图"
-              className="w-10 h-10 -mr-2 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
-            >
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="square"
+            <div className="flex items-center -mr-2">
+              <button
+                type="button"
+                onClick={() => openSearch()}
+                aria-label="搜索档案"
+                className="w-11 h-11 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
               >
-                <path d="M4 17V20H20V17" />
-                <path d="M12 15V4" />
-                <path d="M7 9L12 4L17 9" />
-              </svg>
-            </button>
-            )
+                <Search className="w-[18px] h-[18px] stroke-[1.7]" />
+              </button>
+              {!cycleTypeKeys.has(typeFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentFilter =
+                      viewMode === 'photos'
+                        ? 'photo'
+                        : typeFilter === 'all'
+                          ? null
+                          : typeFilter;
+                    const label =
+                      currentFilter === 'photo'
+                        ? '照片墙'
+                        : viewMode === 'tier' && currentFilter
+                          ? `${getTypeLabel(currentFilter, customTypes)}节奏榜`
+                          : currentFilter
+                            ? `${getTypeLabel(currentFilter, customTypes)}藏品`
+                            : displayName;
+                    setShareTarget({
+                      type: 'timeline',
+                      id: null,
+                      filterType: currentFilter,
+                      viewHint:
+                        viewMode === 'photos'
+                          ? 'photos'
+                          : viewMode === 'tier'
+                            ? 'tier'
+                            : 'gallery',
+                      label,
+                    });
+                  }}
+                  aria-label="分享当前视图"
+                  className="w-11 h-11 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+                >
+                  <svg
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="square"
+                  >
+                    <path d="M4 17V20H20V17" />
+                    <path d="M12 15V4" />
+                    <path d="M7 9L12 4L17 9" />
+                  </svg>
+                </button>
+              )}
+            </div>
           )}
         </header>
 
-        {/* 双轨核心切换：时间线（Timeline）与 节奏榜（Tiers）（周期页隐藏） */}
+        {/* 三轨核心切换：时间线 / 照片 / 回顾（周期页隐藏） */}
         {!cycleTypeKeys.has(typeFilter) && (
-        <nav className="flex items-center justify-center gap-8 px-6 pb-4">
-          {(
-            [
-              { id: 'gallery', label: '时间线' },
-              { id: 'tier', label: '节奏榜' },
-            ] as const
-          ).map((tab) => {
-            const active = viewMode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setViewMode(tab.id);
-                  if (tab.id === 'tier' && (typeFilter === 'photo' || typeFilter === 'event' || cycleTypeKeys.has(typeFilter))) {
-                    setTypeFilter('all');
-                  }
-                }}
-                className={`relative pb-1.5 text-xs tracking-[0.18em] transition-colors ${
-                  active
-                    ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
-                    : 'text-[#8E8D88] hover:text-[#3A3A38] dark:hover:text-[#C8C7C2]'
-                }`}
-              >
-                {tab.label}
-                {active && (
-                  <span className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#111111] dark:bg-[#F4F3EF]" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+          <nav
+            role="tablist"
+            aria-label="主导航"
+            className="flex items-center justify-center gap-8 px-6 pb-3"
+          >
+            {(
+              [
+                { id: 'gallery', label: '时间线' },
+                { id: 'photos', label: '照片' },
+                { id: 'stats', label: '回顾' },
+              ] as const
+            ).map((tab) => {
+              const active = viewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setViewMode(tab.id);
+                    if (tab.id === 'photos') {
+                      setTypeFilter('photo');
+                    } else if (typeFilter === 'photo' || cycleTypeKeys.has(typeFilter)) {
+                      setTypeFilter('all');
+                    }
+                  }}
+                  className={`relative min-h-[44px] px-1 flex items-center text-xs tracking-[0.18em] transition-colors motion-reduce:transition-none ${
+                    active
+                      ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
+                      : 'text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                  }`}
+                >
+                  {tab.label}
+                  {active && (
+                    <span className="absolute left-0 right-0 bottom-2 h-[1.5px] bg-[#111111] dark:bg-[#F4F3EF]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         )}
 
         <main className="px-6 pt-2">
@@ -568,12 +635,64 @@ export function MemoLineApp() {
             </div>
           ) : (
             <div className="space-y-20 pt-4">
+              {/* 一年前的今天 / ON THIS DAY */}
+              {onThisDayRecords.length > 0 && (
+                <section
+                  aria-label="一年前的今天"
+                  className="border border-black/[0.08] dark:border-white/[0.10] bg-white/45 dark:bg-white/[0.03] px-4 py-4 space-y-3"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#6B8FFF]" />
+                      <span className="text-[11px] font-medium tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                        一年前的今天 · ON THIS DAY
+                      </span>
+                    </div>
+                    <span className="text-[11px] tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
+                      {String(onThisDayRecords.length).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar pb-0.5">
+                    {onThisDayRecords.map((item) => {
+                      const catLabel = getTypeLabel(item.type, customTypes);
+                      const yearsAgo =
+                        new Date().getFullYear() - Number(item.completed_at?.slice(0, 4) ?? 0);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setInspectItem(item)}
+                          className="shrink-0 w-44 p-2.5 border border-black/[0.07] dark:border-white/[0.09] hover:border-[#111111] dark:hover:border-white transition-colors flex items-center gap-3 text-left"
+                        >
+                          <Cover
+                            title={item.title}
+                            coverUrl={item.cover_url}
+                            recordType={item.type}
+                            categoryLabel={catLabel}
+                            gallery
+                            className="w-10 aspect-[2/3] shrink-0"
+                          />
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="text-[10px] tracking-[0.12em] uppercase text-[#002FA7] dark:text-[#6B8FFF]">
+                              {yearsAgo > 0 ? `${yearsAgo} 年前` : item.completed_at?.slice(0, 4)}
+                            </p>
+                            <p className="text-xs font-medium truncate text-[#111111] dark:text-[#F4F3EF]">
+                              {item.title}
+                            </p>
+                            <p className="text-[10px] text-[#5C5B57] dark:text-[#A1A09A] truncate">
+                              {catLabel}
+                              {item.tier ? ` · ${item.tier}级` : ''}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
               {groupedByMonth.map(([key, group]) => {
-                const ordered = [...group.items].sort((a, b) => {
-                  const aS = a.tier === 'S' ? 1 : 0;
-                  const bS = b.tier === 'S' ? 1 : 0;
-                  return bS - aS;
-                });
+                const ordered = group.items;
 
                 return (
                   <section key={key} className="relative">
@@ -833,7 +952,7 @@ export function MemoLineApp() {
 
                 {/* 视图切换 */}
                 <div className="space-y-2">
-                  <div className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
+                  <div className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                     视图
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -841,18 +960,18 @@ export function MemoLineApp() {
                       [
                         { id: 'gallery', label: '画廊' },
                         { id: 'photos', label: '照片墙' },
+                        { id: 'stats', label: '回顾' },
                         { id: 'tier', label: '节奏榜' },
-                        { id: 'stats', label: '统计' },
                       ] as const
                     ).map((v) => (
                       <button
                         key={v.id}
                         type="button"
                         onClick={() => switchView(v.id)}
-                        className={`py-2.5 text-xs font-medium border transition-colors ${
+                        className={`min-h-[40px] py-2.5 text-xs font-medium border transition-colors ${
                           viewMode === v.id
                             ? 'bg-[#111111] border-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:border-[#F4F3EF] dark:text-[#111111]'
-                            : 'border-black/10 dark:border-white/15'
+                            : 'border-black/12 dark:border-white/15'
                         }`}
                       >
                         {v.label}
@@ -861,21 +980,39 @@ export function MemoLineApp() {
                   </div>
                 </div>
 
-                {/* 搜索 */}
-                <div className="relative">
-                  <Search className="w-4 h-4 text-[#767570] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                    placeholder="检索标题、标签或备注..."
-                    className="w-full py-2.5 pl-9 pr-3 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
-                  />
+                {/* 快捷清单（想看 / 在追） */}
+                <div className="space-y-2">
+                  <div className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                    快捷清单
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        openSearch({ status: 'planned' });
+                      }}
+                      className="min-h-[40px] py-2.5 text-xs font-medium border border-black/12 dark:border-white/15 hover:border-[#111111] dark:hover:border-white transition-colors"
+                    >
+                      想看 / 计划
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        openSearch({ status: 'in_progress' });
+                      }}
+                      className="min-h-[40px] py-2.5 text-xs font-medium border border-black/12 dark:border-white/15 hover:border-[#111111] dark:hover:border-white transition-colors"
+                    >
+                      在追 / 进行中
+                    </button>
+                  </div>
                 </div>
 
                 {/* 分类筛选 */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
+                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                       分类
                     </span>
                     <button
@@ -884,7 +1021,7 @@ export function MemoLineApp() {
                         setDrawerOpen(false);
                         setCustomTypeOpen(true);
                       }}
-                      className="text-xs text-[#002FA7] dark:text-[#4C7DFF] font-medium"
+                      className="text-xs text-[#002FA7] dark:text-[#4C7DFF] font-medium py-1"
                     >
                       + 自定义
                     </button>
@@ -894,9 +1031,10 @@ export function MemoLineApp() {
                       type="button"
                       onClick={() => {
                         setTypeFilter('all');
+                        if (viewMode === 'photos') setViewMode('gallery');
                         setDrawerOpen(false);
                       }}
-                      className={`px-3 py-1.5 text-xs border transition-colors ${
+                      className={`min-h-[36px] px-3 py-1.5 text-xs border transition-colors ${
                         typeFilter === 'all'
                           ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
                           : 'border-black/12 dark:border-white/15'
@@ -914,7 +1052,7 @@ export function MemoLineApp() {
                           else if (viewMode === 'photos') setViewMode('gallery');
                           setDrawerOpen(false);
                         }}
-                        className={`px-3 py-1.5 text-xs border transition-colors ${
+                        className={`min-h-[36px] px-3 py-1.5 text-xs border transition-colors ${
                           typeFilter === t.id
                             ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
                             : 'border-black/12 dark:border-white/15'
@@ -923,7 +1061,7 @@ export function MemoLineApp() {
                         {t.label}
                       </button>
                     ))}
-                    {customTypes.map((ct) => {
+                    {nonCycleCustomTypes.map((ct) => {
                       const key = `custom:${ct.id}`;
                       return (
                         <button
@@ -931,12 +1069,10 @@ export function MemoLineApp() {
                           type="button"
                           onClick={() => {
                             setTypeFilter(key);
-                            if (ct.is_cycle) {
-                              setViewMode('stats');
-                            }
+                            if (viewMode === 'photos') setViewMode('gallery');
                             setDrawerOpen(false);
                           }}
-                          className={`px-3 py-1.5 text-xs border transition-colors ${
+                          className={`min-h-[36px] px-3 py-1.5 text-xs border transition-colors ${
                             typeFilter === key
                               ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
                               : 'border-black/12 dark:border-white/15'
@@ -948,6 +1084,38 @@ export function MemoLineApp() {
                     })}
                   </div>
                 </div>
+
+                {/* 私密周期（与画廊分类完全隔离） */}
+                {cycleCustomTypes.length > 0 && (
+                  <div className="space-y-2.5 pt-2 border-t border-black/[0.08] dark:border-white/[0.10]">
+                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                      私密周期
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {cycleCustomTypes.map((ct) => {
+                        const key = `custom:${ct.id}`;
+                        return (
+                          <button
+                            key={ct.id}
+                            type="button"
+                            onClick={() => {
+                              setTypeFilter(key);
+                              setViewMode('stats');
+                              setDrawerOpen(false);
+                            }}
+                            className={`min-h-[36px] px-3 py-1.5 text-xs border transition-colors ${
+                              typeFilter === key
+                                ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
+                                : 'border-black/12 dark:border-white/15'
+                            }`}
+                          >
+                            {ct.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 底部好友、导出与退出 */}
@@ -1083,9 +1251,19 @@ export function MemoLineApp() {
               )}
 
               {inspectItem.tags && inspectItem.tags.length > 0 && (
-                <div className="mt-4 flex flex-wrap justify-center gap-2 text-[11px] tracking-[0.06em] text-[#8E8D88]">
+                <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs tracking-[0.04em]">
                   {inspectItem.tags.map((t) => (
-                    <span key={t}>#{t}</span>
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setInspectItem(null);
+                        openSearch({ tag: t });
+                      }}
+                      className="px-2.5 py-1 border border-black/12 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:border-[#002FA7] hover:text-[#002FA7] dark:hover:border-[#6B8FFF] dark:hover:text-[#6B8FFF] transition-colors"
+                    >
+                      #{t}
+                    </button>
                   ))}
                 </div>
               )}
@@ -1276,6 +1454,18 @@ export function MemoLineApp() {
         customTypes={customTypes}
         onClose={() => setShareManageOpen(false)}
       />
+
+      {searchOpen && (
+        <SearchSheet
+          open={searchOpen}
+          records={records}
+          customTypes={customTypes}
+          initialStatus={searchInitialStatus}
+          initialTag={searchInitialTag}
+          onClose={() => setSearchOpen(false)}
+          onSelectRecord={(item) => setInspectItem(item)}
+        />
+      )}
 
       {/* 周期型「记录今天」极简快捷抽屉 */}
       {quickCycleOpen && (

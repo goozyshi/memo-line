@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { Cover } from '@/components/Cover';
@@ -16,6 +17,85 @@ interface SharedPayload {
   item?: TimelineRecord;
   collection?: { id: string; name: string; description?: string | null };
   items?: TimelineRecord[];
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}): Promise<Metadata> {
+  const { token } = await params;
+  const supabase = await createClient();
+  const { data } = await supabase.rpc('get_shared_content', { p_token: token });
+  const payload = data as SharedPayload | null;
+
+  if (!payload) {
+    return {
+      title: 'Archive Unavailable · memo-line',
+      description: '该藏品已设为私密或失效',
+    };
+  }
+
+  if (payload.target_type === 'item' && payload.item) {
+    const item = payload.item;
+    const typeLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
+    const year = item.completed_at?.slice(0, 4);
+    const meta = [year, typeLabel, item.tier ? `TIER ${item.tier}` : null]
+      .filter(Boolean)
+      .join(' · ');
+    const title = `${item.title} · memo-line`;
+    const description = item.notes?.trim()
+      ? item.notes.trim().slice(0, 140)
+      : `${meta} — 个人数字档案馆`;
+
+    return {
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        type: 'article',
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description,
+      },
+    };
+  }
+
+  const items = payload.items ?? [];
+  const heading =
+    payload.target_type === 'collection'
+      ? payload.collection?.name ?? 'Collection'
+      : payload.filter_type && RECORD_TYPE_LABEL[payload.filter_type]
+        ? `${RECORD_TYPE_LABEL[payload.filter_type]}档案`
+        : '个人档案';
+  const title = `${heading} · memo-line`;
+  const topTitles = items
+    .slice(0, 3)
+    .map((i) => i.title)
+    .join(' / ');
+  const description =
+    payload.collection?.description?.trim() ||
+    (items.length > 0
+      ? `共 ${items.length} 条记录${topTitles ? ` · ${topTitles}` : ''}`
+      : 'memo-line 个人数字档案馆');
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: 'website',
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+    },
+  };
 }
 
 export default function SharedPage({

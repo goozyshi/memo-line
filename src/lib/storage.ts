@@ -52,6 +52,32 @@ async function compressToBlob(
   });
 }
 
+const STORAGE_PREFIX = 'storage://photos/';
+const PUBLIC_MARKER = '/storage/v1/object/public/photos/';
+const SIGN_MARKER = '/storage/v1/object/sign/photos/';
+
+export function extractStoragePath(url?: string | null): string | null {
+  if (!url) return null;
+  if (url.startsWith(STORAGE_PREFIX)) {
+    const path = url.slice(STORAGE_PREFIX.length).split('?')[0];
+    return path || null;
+  }
+  for (const marker of [PUBLIC_MARKER, SIGN_MARKER]) {
+    const idx = url.indexOf(marker);
+    if (idx !== -1) {
+      const path = decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
+      return path || null;
+    }
+  }
+  return null;
+}
+
+export function toCanonicalStorageUrl(url?: string | null): string | null {
+  if (!url) return url ?? null;
+  const path = extractStoragePath(url);
+  return path ? `${STORAGE_PREFIX}${path}` : url;
+}
+
 export async function uploadPhotoToStorage(
   file: File,
   userId: string,
@@ -69,16 +95,55 @@ export async function uploadPhotoToStorage(
     throw error;
   }
 
-  const { data } = supabase.storage.from('photos').getPublicUrl(filename);
-  return data.publicUrl;
+  const { data: signed } = await supabase.storage
+    .from('photos')
+    .createSignedUrl(filename, 3600);
+
+  return signed?.signedUrl ?? `${STORAGE_PREFIX}${filename}`;
 }
 
-export async function deletePhotoFromStorage(publicUrl?: string | null): Promise<void> {
-  if (!publicUrl) return;
-  const marker = '/storage/v1/object/public/photos/';
-  const idx = publicUrl.indexOf(marker);
-  if (idx === -1) return;
-  const path = decodeURIComponent(publicUrl.slice(idx + marker.length).split('?')[0]);
+export async function resolveSignedUrls<T extends { cover_url: string | null }>(
+  records: T[],
+  expiresIn = 3600
+): Promise<T[]> {
+  const pathSet = new Set<string>();
+  for (const r of records) {
+    const path = extractStoragePath(r.cover_url);
+    if (path) pathSet.add(path);
+  }
+  const paths = Array.from(pathSet);
+  if (paths.length === 0) return records;
+
+  const supabase = createClient();
+  const signedMap = new Map<string, string>();
+  const chunkSize = 100;
+
+  for (let i = 0; i < paths.length; i += chunkSize) {
+    const chunk = paths.slice(i, i + chunkSize);
+    const { data, error } = await supabase.storage
+      .from('photos')
+      .createSignedUrls(chunk, expiresIn);
+    if (!error && data) {
+      for (const item of data) {
+        if (item.path && item.signedUrl) {
+          signedMap.set(item.path, item.signedUrl);
+        }
+      }
+    }
+  }
+
+  if (signedMap.size === 0) return records;
+
+  return records.map((r) => {
+    const path = extractStoragePath(r.cover_url);
+    if (!path) return r;
+    const signedUrl = signedMap.get(path);
+    return signedUrl ? { ...r, cover_url: signedUrl } : r;
+  });
+}
+
+export async function deletePhotoFromStorage(url?: string | null): Promise<void> {
+  const path = extractStoragePath(url);
   if (!path) return;
   const supabase = createClient();
   await supabase.storage.from('photos').remove([path]);
