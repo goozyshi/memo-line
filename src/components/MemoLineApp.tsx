@@ -201,7 +201,7 @@ export function MemoLineApp() {
       // 节奏榜严格只展示媒体档案，绝不混入生活照片、事件或周期记录
       if (viewMode === 'tier' && !mediaTypes.has(r.type)) return false;
       if (
-        (viewMode === 'gallery' || viewMode === 'stats') &&
+        (viewMode === 'gallery' || viewMode === 'stats' || viewMode === 'photos') &&
         typeFilter === 'all' &&
         cycleTypeKeys.has(r.type)
       ) {
@@ -427,7 +427,9 @@ export function MemoLineApp() {
                     : viewMode === 'stats'
                       ? 'REVIEW'
                       : viewMode === 'photos'
-                        ? 'PHOTO WALL'
+                        ? typeFilter === 'photo'
+                          ? 'PHOTO WALL'
+                          : 'WALL'
                         : 'GALLERY',
                   activeFilterLabel,
                 ]
@@ -518,7 +520,7 @@ export function MemoLineApp() {
             {(
               [
                 { id: 'gallery', label: '时间线' },
-                { id: 'photos', label: '照片' },
+                { id: 'photos', label: '展示墙' },
                 { id: 'tier', label: '节奏榜' },
                 { id: 'stats', label: '回顾' },
               ] as const
@@ -532,16 +534,14 @@ export function MemoLineApp() {
                   aria-selected={active}
                   onClick={() => {
                     setViewMode(tab.id);
-                    if (tab.id === 'photos') {
-                      setTypeFilter('photo');
-                    } else if (
+                    if (
                       tab.id === 'tier' &&
                       (typeFilter === 'photo' ||
                         typeFilter === 'event' ||
                         cycleTypeKeys.has(typeFilter))
                     ) {
                       setTypeFilter('all');
-                    } else if (typeFilter === 'photo' || cycleTypeKeys.has(typeFilter)) {
+                    } else if (cycleTypeKeys.has(typeFilter)) {
                       setTypeFilter('all');
                     }
                   }}
@@ -576,6 +576,8 @@ export function MemoLineApp() {
           ) : viewMode === 'photos' ? (
             <PhotoWall
               records={filtered}
+              typeFilter={typeFilter}
+              onSelectRecord={(item) => setInspectItem(item)}
               onEdit={(item) => {
                 setEditing(item);
                 setModalOpen(true);
