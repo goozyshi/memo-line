@@ -75,20 +75,36 @@ async function SharedContent({
       <div className="min-h-screen flex items-center justify-center bg-[#ECEAE4] dark:bg-[#080809] px-5 py-10">
         {/* 4:5 艺术展明信片 */}
         <article className="relative w-full max-w-[380px] aspect-[4/5] bg-[#F7F6F2] dark:bg-[#121214] shadow-[0_24px_60px_rgba(0,0,0,0.12)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden">
-          {/* 上半部分：大面积高清封面 + 轻微底部遮罩 */}
-          <div className="relative h-[58%] w-full overflow-hidden bg-[#161618]">
-            <Cover
-              title={item.title}
-              coverUrl={item.cover_url}
-              recordType={item.type}
-              categoryLabel={typeLabel}
-              gallery
-              className="w-full h-full"
-            />
+          {/* 上半部分：氛围虚化底 + 完整原比例悬浮海报（零裁切） */}
+          <div className="relative h-[60%] w-full overflow-hidden bg-[#141416] flex items-center justify-center p-5">
+            {item.cover_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={item.cover_url}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-45"
+              />
+            )}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/25 to-transparent"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/10 to-black/20"
             />
+            <div className="relative z-10 h-full flex items-center justify-center">
+              <Cover
+                title={item.title}
+                coverUrl={item.cover_url}
+                recordType={item.type}
+                categoryLabel={typeLabel}
+                gallery
+                className={
+                  item.type === 'music'
+                    ? 'h-full aspect-square shadow-[0_18px_40px_rgba(0,0,0,0.45)]'
+                    : 'h-full aspect-[2/3] shadow-[0_18px_40px_rgba(0,0,0,0.45)]'
+                }
+              />
+            </div>
           </div>
 
           {/* 下半部分：杂志级留白排版 */}
