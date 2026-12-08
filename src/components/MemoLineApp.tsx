@@ -71,6 +71,9 @@ export function MemoLineApp() {
   const [visitingFriend, setVisitingFriend] = useState<FriendSummary | null>(null);
   const [trackPickerOpen, setTrackPickerOpen] = useState(false);
   const [modalDefaultType, setModalDefaultType] = useState<RecordType>('movie_tv');
+  const [quickCycleOpen, setQuickCycleOpen] = useState(false);
+  const [quickCycleNote, setQuickCycleNote] = useState('');
+  const [quickCycleSaving, setQuickCycleSaving] = useState(false);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -706,18 +709,28 @@ export function MemoLineApp() {
 
         {/* 底部：无 Tab 栏，低调纯黑微毛玻璃悬浮 "+"（拜访好友时隐藏） */}
         {!visitingFriend && (
-          <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40">
+          <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 setEditing(null);
-                setTrackPickerOpen(true);
+                if (cycleTypeKeys.has(typeFilter)) {
+                  setQuickCycleNote('');
+                  setQuickCycleOpen(true);
+                } else {
+                  setTrackPickerOpen(true);
+                }
               }}
-              aria-label="新增藏品"
+              aria-label={cycleTypeKeys.has(typeFilter) ? '记录今天' : '新增藏品'}
               className="h-11 w-24 rounded-full bg-[#111111]/88 dark:bg-[#F4F3EF]/90 text-white dark:text-[#111111] backdrop-blur-xl border border-white/10 dark:border-black/10 shadow-[0_12px_32px_rgba(0,0,0,0.22)] flex items-center justify-center hover:scale-[1.03] active:scale-[0.97] transition-transform"
             >
               <span className="text-2xl font-light leading-none">+</span>
             </button>
+            {cycleTypeKeys.has(typeFilter) && (
+              <span className="text-[10px] tracking-[0.16em] text-[#8E8D88] select-none">
+                记录今天
+              </span>
+            )}
           </div>
         )}
 
@@ -1189,6 +1202,79 @@ export function MemoLineApp() {
         customTypes={customTypes}
         onClose={() => setShareManageOpen(false)}
       />
+
+      {/* 周期型「记录今天」极简快捷抽屉 */}
+      {quickCycleOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQuickCycleOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!activeCustomType) return;
+              setQuickCycleSaving(true);
+              const now = new Date();
+              const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+              await handleSave({
+                type: `custom:${activeCustomType.id}`,
+                title: activeCustomType.name,
+                status: 'completed',
+                tier: null,
+                completed_at: today,
+                tags: [],
+                notes: quickCycleNote.trim() || null,
+                cover_url: null,
+                cover_source: 'none',
+                metadata: {},
+              });
+              setQuickCycleSaving(false);
+              setQuickCycleOpen(false);
+            }}
+            className="w-full max-w-md rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] px-7 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))] space-y-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-8" />
+              <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />
+              <button
+                type="button"
+                onClick={() => setQuickCycleOpen(false)}
+                aria-label="关闭"
+                className="w-8 h-8 flex items-center justify-center text-[#767570]"
+              >
+                <X className="w-4 h-4 stroke-[1.5]" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+                QUICK LOG · TODAY
+              </p>
+              <h3 className="font-serif text-2xl tracking-[-0.02em]">
+                记录今天 · {activeCustomType?.name}
+              </h3>
+            </div>
+
+            <input
+              autoFocus
+              value={quickCycleNote}
+              onChange={(e) => setQuickCycleNote(e.target.value)}
+              placeholder="可选备注，如：稍有痛感 / 状态不错..."
+              className="w-full py-2.5 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#111111] dark:focus:border-white"
+            />
+
+            <button
+              type="submit"
+              disabled={quickCycleSaving}
+              className="w-full h-11 rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-white dark:text-[#111111] text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-50 transition"
+            >
+              {quickCycleSaving ? '保存中...' : '确认记录'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import {
   RECORD_TYPE_LABEL,
   TIER_LIST,
@@ -186,14 +187,22 @@ export function StatsView({
 
   const cycleStats = useMemo(() => {
     if (!isCycleMode) return null;
+    const sortedRecords = [...records]
+      .filter((r) => Boolean(r.completed_at))
+      .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
     const dates = Array.from(
-      new Set(
-        records
-          .map((r) => r.completed_at)
-          .filter((d): d is string => Boolean(d))
-      )
-    ).sort();
-    if (dates.length === 0) return { avgDays: null, daysSinceLast: null };
+      new Set(sortedRecords.map((r) => r.completed_at as string))
+    );
+    if (dates.length === 0) {
+      return {
+        avgDays: null,
+        daysSinceLast: null,
+        nextDateLabel: null,
+        daysUntilNext: null,
+        recentTimeline: [] as { date: string; gapToNext: number | null }[],
+        descRecords: [] as TimelineRecord[],
+      };
+    }
 
     const last = new Date(dates[dates.length - 1] + 'T00:00:00');
     const today = new Date();
@@ -203,16 +212,42 @@ export function StatsView({
       Math.round((today.getTime() - last.getTime()) / 86_400_000)
     );
 
-    if (dates.length < 2) return { avgDays: null, daysSinceLast };
-    let sum = 0;
+    const gaps: number[] = [];
     for (let i = 1; i < dates.length; i++) {
       const a = new Date(dates[i - 1] + 'T00:00:00').getTime();
       const b = new Date(dates[i] + 'T00:00:00').getTime();
-      sum += (b - a) / 86_400_000;
+      const d = Math.round((b - a) / 86_400_000);
+      if (d > 0) gaps.push(d);
     }
+
+    const avgDays =
+      gaps.length > 0
+        ? Math.round(gaps.reduce((s, g) => s + g, 0) / gaps.length)
+        : null;
+
+    let nextDateLabel: string | null = null;
+    let daysUntilNext: number | null = null;
+    if (avgDays) {
+      const next = new Date(last.getTime() + avgDays * 86_400_000);
+      nextDateLabel = `${next.getMonth() + 1}月${next.getDate()}日`;
+      daysUntilNext = Math.round((next.getTime() - today.getTime()) / 86_400_000);
+    }
+
+    const recentDates = dates.slice(-5);
+    const recentTimeline = recentDates.map((d, idx) => {
+      if (idx === recentDates.length - 1) return { date: d, gapToNext: null };
+      const cur = new Date(d + 'T00:00:00').getTime();
+      const nxt = new Date(recentDates[idx + 1] + 'T00:00:00').getTime();
+      return { date: d, gapToNext: Math.round((nxt - cur) / 86_400_000) };
+    });
+
     return {
-      avgDays: Math.round(sum / (dates.length - 1)),
+      avgDays,
       daysSinceLast,
+      nextDateLabel,
+      daysUntilNext,
+      recentTimeline,
+      descRecords: [...sortedRecords].reverse(),
     };
   }, [records, isCycleMode]);
 
@@ -229,6 +264,164 @@ export function StatsView({
 
   const palette = PALETTES[filter];
   const selectedRecords = selectedDay ? (dayMap.get(selectedDay) ?? []) : [];
+
+  // 专属周期型记录视图（预测下一次 + 周期进度条 + 历史跨度时间轴 + 极简列表）
+  if (isCycleMode && cycleStats) {
+    const progressPct =
+      cycleStats.avgDays && cycleStats.daysSinceLast !== null
+        ? Math.min(100, Math.round((cycleStats.daysSinceLast / cycleStats.avgDays) * 100))
+        : 0;
+
+    return (
+      <div className="space-y-10 pb-12">
+        {/* 1. 核心数据卡片：预测下一次（最显眼）+ 当前状态 + 平均周期 */}
+        <section className="space-y-3">
+          <div className="p-6 border border-black/[0.08] dark:border-white/[0.1] bg-white/50 dark:bg-white/[0.03] space-y-2">
+            <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+              NEXT PREDICTION
+            </p>
+            {cycleStats.nextDateLabel ? (
+              <div className="flex items-baseline justify-between gap-4">
+                <p
+                  className="font-serif text-4xl sm:text-5xl tracking-[-0.03em]"
+                  style={{ color: accentColor }}
+                >
+                  预计 {cycleStats.nextDateLabel}
+                </p>
+                <span className="text-xs tracking-[0.08em] text-[#767570] dark:text-[#8E8D88] shrink-0">
+                  {cycleStats.daysUntilNext !== null && cycleStats.daysUntilNext > 0
+                    ? `还有 ${cycleStats.daysUntilNext} 天`
+                    : cycleStats.daysUntilNext === 0
+                      ? '就在今天'
+                      : `已超出 ${Math.abs(cycleStats.daysUntilNext ?? 0)} 天`}
+                </span>
+              </div>
+            ) : (
+              <p className="font-serif text-2xl text-[#8E8D88]">
+                记录满 2 次后自动预测
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 border border-black/[0.07] dark:border-white/[0.08] space-y-1">
+              <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                当前状态
+              </p>
+              <p className="font-serif text-2xl">
+                {cycleStats.daysSinceLast !== null
+                  ? `第 ${cycleStats.daysSinceLast + 1} 天`
+                  : '未开始'}
+              </p>
+            </div>
+            <div className="p-4 border border-black/[0.07] dark:border-white/[0.08] space-y-1">
+              <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                平均周期
+              </p>
+              <p className="font-serif text-2xl">
+                {cycleStats.avgDays ? `${cycleStats.avgDays} 天` : '—'}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. 周期进度条 + 近几次跨度时间轴 */}
+        {cycleStats.avgDays && cycleStats.daysSinceLast !== null && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between text-[11px] text-[#8E8D88]">
+              <span>当前周期进度</span>
+              <span>
+                {cycleStats.daysSinceLast} / {cycleStats.avgDays} 天
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: accentColor,
+                }}
+              />
+            </div>
+          </section>
+        )}
+
+        {cycleStats.recentTimeline.length > 0 && (
+          <section className="space-y-4">
+            <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+              CYCLE TIMELINE
+            </p>
+            <div className="overflow-x-auto no-scrollbar py-2">
+              <div className="flex items-center min-w-max">
+                {cycleStats.recentTimeline.map((node, idx) => (
+                  <div key={node.date} className="flex items-center">
+                    <div className="flex flex-col items-center gap-2">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{ backgroundColor: accentColor }}
+                      />
+                      <span className="text-[11px] font-medium tracking-[0.04em] text-[#3A3A38] dark:text-[#C8C7C2]">
+                        {node.date.slice(5)}
+                      </span>
+                    </div>
+                    {idx < cycleStats.recentTimeline.length - 1 && (
+                      <div className="flex flex-col items-center px-3 -mt-5">
+                        <span className="text-[10px] text-[#8E8D88] mb-1">
+                          {node.gapToNext ? `${node.gapToNext} 天` : ''}
+                        </span>
+                        <div className="w-16 h-px bg-black/15 dark:bg-white/15" />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 3. 极简记录列表（左侧日期+备注，右侧 hover 浮现编辑图标） */}
+        <section className="space-y-3 pt-4 border-t border-black/[0.07] dark:border-white/[0.08]">
+          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+            RECENT RECORDS
+          </p>
+          {cycleStats.descRecords.length === 0 ? (
+            <p className="text-xs text-[#8E8D88] py-4">
+              点击下方「记录今天」开始第一条周期记录
+            </p>
+          ) : (
+            <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+              {cycleStats.descRecords.map((item) => {
+                const dateStr = item.completed_at ?? '';
+                const shortDate = dateStr.startsWith(`${currentYear}-`)
+                  ? dateStr.slice(5)
+                  : dateStr;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectRecord(item)}
+                    className="w-full py-3.5 flex items-center justify-between gap-4 text-left group"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-serif text-lg tracking-[-0.01em] text-[#111111] dark:text-[#F4F3EF]">
+                        {shortDate || '—'}
+                      </p>
+                      {item.notes && (
+                        <p className="text-xs text-[#8E8D88] truncate">
+                          {item.notes}
+                        </p>
+                      )}
+                    </div>
+                    <Pencil className="w-3.5 h-3.5 text-[#8E8D88] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-12 pb-8">
