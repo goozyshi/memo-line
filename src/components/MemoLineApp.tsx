@@ -28,8 +28,8 @@ import {
 
 function getGalleryAspect(type: string, isLead: boolean): string {
   if (type === 'music') return 'aspect-square';
-  if (type === 'game') return isLead ? 'aspect-[16/10]' : 'aspect-[4/3]';
   if (isLead) return 'aspect-[4/5]';
+  if (type === 'game') return 'aspect-[3/4]';
   if (type === 'event' || type.startsWith('custom:')) return 'aspect-[4/5]';
   return 'aspect-[2/3]';
 }

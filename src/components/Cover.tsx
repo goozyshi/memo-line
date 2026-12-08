@@ -67,25 +67,22 @@ export function Cover({
   if (isGameCase) {
     return (
       <div
-        className={`relative overflow-hidden rounded-[6px] bg-[#141416] shadow-[0_10px_28px_rgba(0,0,0,0.16)] ring-1 ring-black/15 dark:ring-white/15 shrink-0 flex flex-col ${className}`}
+        className={`relative overflow-hidden bg-[#141416] shadow-[0_12px_28px_rgba(0,0,0,0.12)] ring-1 ring-black/10 dark:ring-white/10 shrink-0 ${className}`}
       >
-        <div className="h-5 px-2.5 bg-[#111113] border-b border-white/10 flex items-center justify-between shrink-0 z-10 overflow-hidden">
-          <span className="text-[8px] font-semibold tracking-[0.22em] text-white/75 uppercase whitespace-nowrap leading-none">
-            GAME
-          </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] shrink-0" />
-        </div>
-        <div className="relative flex-1 overflow-hidden">
-          {inner}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 w-3 bg-gradient-to-r from-black/35 via-white/12 to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-white/[0.12]"
-          />
-        </div>
+        {inner}
+        {/* 数字藏馆式实体盒脊折痕：克制左侧暗影 + 1px 高光压痕 */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-3 bg-gradient-to-r from-black/30 via-black/10 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-[5px] w-px bg-white/25"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.02] to-white/[0.08]"
+        />
       </div>
     );
   }
