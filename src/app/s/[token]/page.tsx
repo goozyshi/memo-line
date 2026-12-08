@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { Cover } from '@/components/Cover';
 import {
   RECORD_TYPE_LABEL,
+  TIER_LIST,
   getStatusLabel,
   type RecordStatus,
   type TimelineRecord,
@@ -19,8 +20,10 @@ interface SharedPayload {
 
 export default function SharedPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ view?: string }>;
 }) {
   return (
     <Suspense
@@ -30,17 +33,19 @@ export default function SharedPage({
         </div>
       }
     >
-      <SharedContent params={params} />
+      <SharedContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function SharedContent({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ view?: string }>;
 }) {
-  const { token } = await params;
+  const [{ token }, { view }] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
   const { data } = await supabase.rpc('get_shared_content', { p_token: token });
   const payload = data as SharedPayload | null;
@@ -154,14 +159,17 @@ async function SharedContent({
 
   const items = payload.items ?? [];
   const isPhotoWall = payload.filter_type === 'photo';
+  const isTierView = view === 'tier' && !isPhotoWall;
   const heading =
     payload.target_type === 'collection'
       ? payload.collection?.name ?? 'COLLECTION'
       : isPhotoWall
         ? 'PHOTO WALL'
-        : payload.filter_type && RECORD_TYPE_LABEL[payload.filter_type]
-          ? `${RECORD_TYPE_LABEL[payload.filter_type]} · ARCHIVE`
-          : 'ARCHIVE';
+        : isTierView
+          ? `${payload.filter_type && RECORD_TYPE_LABEL[payload.filter_type] ? `${RECORD_TYPE_LABEL[payload.filter_type]} · ` : ''}TIER ARCHIVE`
+          : payload.filter_type && RECORD_TYPE_LABEL[payload.filter_type]
+            ? `${RECORD_TYPE_LABEL[payload.filter_type]} · ARCHIVE`
+            : 'ARCHIVE';
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] text-[#111111] dark:bg-[#0B0B0C] dark:text-[#F4F3EF] pb-20">
@@ -202,6 +210,53 @@ async function SharedContent({
                   />
                 </figure>
               ))}
+          </main>
+        ) : isTierView ? (
+          <main className="pt-6 space-y-10">
+            {TIER_LIST.map((t) => {
+              const tierItems = items.filter((i) => i.tier === t);
+              if (tierItems.length === 0) return null;
+              return (
+                <section key={t} className="space-y-4">
+                  <div className="flex items-baseline justify-between pb-2 border-b border-black/[0.08] dark:border-white/[0.10]">
+                    <span
+                      className={`font-serif text-3xl leading-none ${
+                        t === 'S'
+                          ? 'text-[#002FA7] dark:text-[#4C7DFF]'
+                          : 'text-[#111111] dark:text-[#F4F3EF]'
+                      }`}
+                    >
+                      {t}
+                    </span>
+                    <span className="text-[11px] tabular-nums text-[#767570]">
+                      {String(tierItems.length).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <div className="no-scrollbar -mx-6 px-6 pt-1 pb-4 flex items-end gap-4 overflow-x-auto">
+                    {tierItems.map((item) => (
+                      <div key={item.id} className="shrink-0 w-32">
+                        <div className="shadow-[0_10px_22px_rgba(0,0,0,0.09)]">
+                          <Cover
+                            title={item.title}
+                            coverUrl={item.cover_url}
+                            recordType={item.type}
+                            gallery
+                            className={
+                              item.type === 'music'
+                                ? 'w-32 aspect-square'
+                                : 'w-32 aspect-[2/3]'
+                            }
+                          />
+                        </div>
+                        <div className="mt-2.5 text-[13px] font-medium truncate">
+                          {item.title}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </main>
         ) : (
           <main className="pt-8 grid grid-cols-2 gap-x-5 gap-y-10 items-start">

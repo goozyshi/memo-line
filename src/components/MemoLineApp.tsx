@@ -52,6 +52,7 @@ export function MemoLineApp() {
     type: 'item' | 'timeline';
     id?: string | null;
     filterType?: string | null;
+    viewHint?: 'gallery' | 'tier' | 'photos';
     label: string;
   } | null>(null);
 
@@ -284,45 +285,55 @@ export function MemoLineApp() {
             </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              const currentFilter =
-                viewMode === 'photos'
-                  ? 'photo'
-                  : typeFilter === 'all'
-                    ? null
-                    : typeFilter;
-              const label =
-                currentFilter === 'photo'
-                  ? '照片墙'
-                  : currentFilter
-                    ? `${getTypeLabel(currentFilter, customTypes)}藏品`
-                    : displayName;
-              setShareTarget({
-                type: 'timeline',
-                id: null,
-                filterType: currentFilter,
-                label,
-              });
-            }}
-            aria-label="分享藏品馆"
-            className="w-10 h-10 -mr-2 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
-          >
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="square"
+          {!cycleTypeKeys.has(typeFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                const currentFilter =
+                  viewMode === 'photos'
+                    ? 'photo'
+                    : typeFilter === 'all'
+                      ? null
+                      : typeFilter;
+                const label =
+                  currentFilter === 'photo'
+                    ? '照片墙'
+                    : viewMode === 'tier' && currentFilter
+                      ? `${getTypeLabel(currentFilter, customTypes)}节奏榜`
+                      : currentFilter
+                        ? `${getTypeLabel(currentFilter, customTypes)}藏品`
+                        : displayName;
+                setShareTarget({
+                  type: 'timeline',
+                  id: null,
+                  filterType: currentFilter,
+                  viewHint:
+                    viewMode === 'photos'
+                      ? 'photos'
+                      : viewMode === 'tier'
+                        ? 'tier'
+                        : 'gallery',
+                  label,
+                });
+              }}
+              aria-label="分享当前视图"
+              className="w-10 h-10 -mr-2 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
             >
-              <path d="M4 17V20H20V17" />
-              <path d="M12 15V4" />
-              <path d="M7 9L12 4L17 9" />
-            </svg>
-          </button>
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="square"
+              >
+                <path d="M4 17V20H20V17" />
+                <path d="M12 15V4" />
+                <path d="M7 9L12 4L17 9" />
+              </svg>
+            </button>
+          )}
         </header>
 
         <main className="px-6 pt-2">
@@ -828,6 +839,7 @@ export function MemoLineApp() {
         targetType={shareTarget?.type ?? 'item'}
         targetId={shareTarget?.id ?? null}
         filterType={shareTarget?.filterType ?? null}
+        viewHint={shareTarget?.viewHint ?? 'gallery'}
         targetLabel={shareTarget?.label ?? ''}
         onClose={() => setShareTarget(null)}
       />
