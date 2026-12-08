@@ -331,6 +331,48 @@ export function MemoLineApp() {
                 点击下方 + 收藏第一件作品
               </p>
             </div>
+          ) : typeFilter === 'event' || typeFilter.startsWith('custom:') ? (
+            <div className="space-y-12 pt-4">
+              {groupedByMonth.map(([key, group]) => (
+                <section key={key} className="relative">
+                  <div className="flex items-baseline justify-between pb-2 border-b border-black/[0.08] dark:border-white/[0.10]">
+                    <span className="font-serif text-2xl tracking-tight">
+                      {group.year}.{group.month}
+                    </span>
+                    <span className="text-[11px] tabular-nums text-[#767570] dark:text-[#8E8D88]">
+                      {String(group.items.length).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setEditing(item);
+                          setModalOpen(true);
+                        }}
+                        className="w-full py-4 flex items-baseline justify-between gap-4 text-left hover:opacity-75 transition-opacity"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-medium truncate">
+                            {item.title}
+                          </div>
+                          {item.notes && (
+                            <p className="mt-1 text-xs text-[#767570] dark:text-[#8E8D88] line-clamp-2">
+                              {item.notes}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-xs tabular-nums text-[#767570] dark:text-[#8E8D88] shrink-0">
+                          {item.completed_at ?? ''}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
           ) : (
             <div className="space-y-20 pt-4">
               {groupedByMonth.map(([key, group]) => {

@@ -162,6 +162,10 @@ export function RecordModal({
   if (!open) return null;
 
   const currentBuiltin = RECORD_TYPES.find((t) => t.id === recordType);
+  const activeCustom = customTypes.find((c) => `custom:${c.id}` === recordType);
+  const isPhotoMode = recordType === 'photo';
+  const isCycleMode = Boolean(activeCustom?.is_cycle);
+  const canSubmit = isPhotoMode ? Boolean(coverUrl) : Boolean(title.trim());
 
   function pickCandidate(c: SearchCandidate) {
     setRecordType(c.type);
@@ -210,7 +214,13 @@ export function RecordModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim()) return;
+    const finalTitle =
+      title.trim() ||
+      (isPhotoMode
+        ? (completedAt || getTodayISO()).replace(/-/g, '.')
+        : activeCustom?.name || '');
+    if (!finalTitle) return;
+    if (isPhotoMode && !coverUrl) return;
     setSaving(true);
     try {
       const tags = tagsInput
@@ -221,9 +231,9 @@ export function RecordModal({
       await onSave({
         id: initial?.id,
         type: recordType,
-        title: title.trim(),
-        status,
-        tier,
+        title: finalTitle,
+        status: isPhotoMode || isCycleMode ? 'completed' : status,
+        tier: isPhotoMode || isCycleMode ? null : tier,
         completed_at: completedAt || null,
         tags,
         notes: notes.trim() || null,
@@ -355,6 +365,93 @@ export function RecordModal({
                 : `手动输入${currentBuiltin?.label ?? ''}标题`}
             </button>
           </div>
+        ) : isPhotoMode ? (
+          <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full min-h-[220px] rounded-2xl overflow-hidden bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-dashed border-black/15 dark:border-white/20 flex flex-col items-center justify-center gap-2 transition hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+            >
+              {coverUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={coverUrl}
+                  alt="预览"
+                  className="w-full max-h-[300px] object-contain"
+                />
+              ) : (
+                <>
+                  <ImagePlus className="w-7 h-7 text-[#6e6e73]" />
+                  <span className="text-sm text-[#6e6e73] dark:text-[#98989d]">
+                    {uploading ? '高清上传中...' : '选择照片（自动高清压缩）'}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <div className="flex gap-2">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="标题（可选，默认使用日期）"
+                className="flex-1 min-h-[42px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3.5 text-sm outline-none"
+              />
+              <input
+                type="date"
+                value={completedAt}
+                onChange={(e) => setCompletedAt(e.target.value)}
+                className="min-h-[42px] rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3 text-xs outline-none"
+              />
+            </div>
+
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="写一句拍摄心情或地点（可选）"
+              className="w-full rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] px-3.5 py-2.5 text-sm outline-none resize-none"
+            />
+
+            <div className="flex items-center justify-between pt-1">
+              {isEditing && onDelete && initial?.id ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onDelete(initial.id);
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-sm text-[#ff3b30]"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  删除
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[44px] px-2 text-xs text-[#6e6e73] dark:text-[#98989d]"
+                >
+                  {coverUrl ? '重新选图' : ''}
+                </button>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving || uploading || !canSubmit}
+                className="min-h-[44px] rounded-full bg-[#002FA7] text-white px-6 text-[15px] font-medium hover:opacity-90 disabled:opacity-40 transition"
+              >
+                {saving ? '保存中...' : '保存'}
+              </button>
+            </div>
+          </form>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
             <div className="flex gap-3.5 items-start">
@@ -427,51 +524,55 @@ export function RecordModal({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {STATUS_KEYS.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setStatus(key)}
-                  className={`min-h-[36px] px-3.5 rounded-full text-[13px] font-medium transition ${
-                    status === key
-                      ? 'bg-[#0071e3] dark:bg-[#0a84ff] text-white'
-                      : 'bg-black/5 dark:bg-white/10 text-[#1d1d1f] dark:text-[#f5f5f7]'
-                  }`}
-                >
-                  {getStatusLabel(recordType, key)}
-                </button>
-              ))}
-            </div>
+            {!isCycleMode && (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {STATUS_KEYS.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setStatus(key)}
+                      className={`min-h-[36px] px-3.5 rounded-full text-[13px] font-medium transition ${
+                        status === key
+                          ? 'bg-[#0071e3] dark:bg-[#0a84ff] text-white'
+                          : 'bg-black/5 dark:bg-white/10 text-[#1d1d1f] dark:text-[#f5f5f7]'
+                      }`}
+                    >
+                      {getStatusLabel(recordType, key)}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="flex items-center gap-2">
-              {TIER_LIST.map((t) => {
-                const active = tier === t;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTier(active ? null : t)}
-                    className={`w-11 h-11 rounded-xl text-sm font-bold transition ${
-                      active
-                        ? TIER_META[t].pillClass
-                        : 'bg-black/5 dark:bg-white/10 text-[#6e6e73] dark:text-[#98989d]'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                );
-              })}
-              {tier && (
-                <button
-                  type="button"
-                  onClick={() => setTier(null)}
-                  className="text-xs text-[#6e6e73] dark:text-[#98989d] px-2 py-2"
-                >
-                  清除
-                </button>
-              )}
-            </div>
+                <div className="flex items-center gap-2">
+                  {TIER_LIST.map((t) => {
+                    const active = tier === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTier(active ? null : t)}
+                        className={`w-11 h-11 rounded-xl text-sm font-bold transition ${
+                          active
+                            ? TIER_META[t].pillClass
+                            : 'bg-black/5 dark:bg-white/10 text-[#6e6e73] dark:text-[#98989d]'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                  {tier && (
+                    <button
+                      type="button"
+                      onClick={() => setTier(null)}
+                      className="text-xs text-[#6e6e73] dark:text-[#98989d] px-2 py-2"
+                    >
+                      清除
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
             <input
               value={tagsInput}
