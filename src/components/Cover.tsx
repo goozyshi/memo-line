@@ -69,11 +69,11 @@ export function Cover({
       <div
         className={`relative overflow-hidden rounded-[6px] bg-[#141416] shadow-[0_10px_28px_rgba(0,0,0,0.16)] ring-1 ring-black/15 dark:ring-white/15 shrink-0 flex flex-col ${className}`}
       >
-        <div className="h-5 px-2.5 bg-[#111113] border-b border-white/10 flex items-center justify-between shrink-0 z-10">
-          <span className="text-[9px] font-semibold tracking-[0.24em] text-white/75 uppercase">
-            EDITION · GAME
+        <div className="h-5 px-2.5 bg-[#111113] border-b border-white/10 flex items-center justify-between shrink-0 z-10 overflow-hidden">
+          <span className="text-[8px] font-semibold tracking-[0.22em] text-white/75 uppercase whitespace-nowrap leading-none">
+            GAME
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] shrink-0" />
         </div>
         <div className="relative flex-1 overflow-hidden">
           {inner}

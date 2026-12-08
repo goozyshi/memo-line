@@ -117,7 +117,7 @@ export function TierBoard({
 
             {/* 横向滑动作品陈列架 */}
             {!isEmpty && (
-              <div className="-mx-6 px-6 flex items-end gap-5 overflow-x-auto pb-3 snap-x snap-mandatory">
+              <div className="-mx-6 px-6 pt-1 pb-5 flex items-end gap-4 overflow-x-auto snap-x snap-mandatory">
                 {bucket.items.map((item) => {
                   const isPicked = quickPickId === item.id;
                   const aspectClass =
@@ -142,7 +142,7 @@ export function TierBoard({
                           draggingId === item.id ? 'opacity-35 scale-95' : ''
                         }`}
                       >
-                        <div className="shadow-[0_14px_30px_rgba(0,0,0,0.09)] dark:shadow-[0_14px_30px_rgba(0,0,0,0.45)]">
+                        <div className="shadow-[0_10px_22px_rgba(0,0,0,0.09)] dark:shadow-[0_10px_24px_rgba(0,0,0,0.45)]">
                           <Cover
                             title={item.title}
                             coverUrl={item.cover_url}
@@ -151,7 +151,7 @@ export function TierBoard({
                             className={aspectClass}
                           />
                         </div>
-                        <div className="mt-2.5 text-[13px] font-semibold tracking-[-0.02em] truncate text-[#111111] dark:text-[#F4F3EF]">
+                        <div className="mt-2.5 text-[13px] font-medium tracking-[-0.01em] truncate text-[#111111] dark:text-[#F4F3EF]">
                           {item.title}
                         </div>
                       </button>
