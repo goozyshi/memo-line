@@ -63,6 +63,14 @@ export interface ShareLink {
   created_at: string;
 }
 
+export interface FriendSummary {
+  friendship_id: string;
+  friend_id: string;
+  display_name: string;
+  role: 'viewer' | 'editor';
+  accepted_at: string | null;
+}
+
 export interface SearchCandidate {
   external_id: string;
   type: BuiltinRecordType;

@@ -244,3 +244,203 @@ create policy "custom_types_owner_all" on public.custom_types
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 grant select, insert, update, delete on public.custom_types to authenticated;
+
+-- 5. 好友档案室（极简互访，预留 role='editor' 支持后续双人共享空间）
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default '',
+  avatar_url text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_owner_all" on public.profiles;
+create policy "profiles_owner_all" on public.profiles
+  for all using (auth.uid() = id) with check (auth.uid() = id);
+
+create table if not exists public.friendships (
+  id uuid primary key default gen_random_uuid(),
+  requester_id uuid not null references auth.users(id) on delete cascade,
+  addressee_id uuid references auth.users(id) on delete cascade,
+  invite_token text unique not null default encode(gen_random_bytes(10), 'hex'),
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'revoked')),
+  role text not null default 'viewer' check (role in ('viewer', 'editor')),
+  created_at timestamptz not null default now(),
+  accepted_at timestamptz
+);
+
+create index if not exists idx_friendships_users
+  on public.friendships (requester_id, addressee_id, status);
+
+alter table public.friendships enable row level security;
+
+drop policy if exists "friendships_member_all" on public.friendships;
+create policy "friendships_member_all" on public.friendships
+  for all
+  using (auth.uid() = requester_id or auth.uid() = addressee_id)
+  with check (auth.uid() = requester_id or auth.uid() = addressee_id);
+
+grant select, insert, update, delete on public.profiles, public.friendships to authenticated;
+
+-- 接受好友邀请 RPC
+create or replace function public.accept_friend_invite(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_invite public.friendships%rowtype;
+  v_existing uuid;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', '请先登录');
+  end if;
+
+  select * into v_invite
+  from public.friendships
+  where invite_token = p_token and status = 'pending'
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', '邀请链接已失效或已被使用');
+  end if;
+
+  if v_invite.requester_id = v_uid then
+    return jsonb_build_object('ok', false, 'error', '不能添加自己为好友');
+  end if;
+
+  select id into v_existing
+  from public.friendships
+  where status = 'accepted'
+    and (
+      (requester_id = v_invite.requester_id and addressee_id = v_uid)
+      or (requester_id = v_uid and addressee_id = v_invite.requester_id)
+    )
+  limit 1;
+
+  if v_existing is not null then
+    update public.friendships set status = 'revoked' where id = v_invite.id;
+    return jsonb_build_object('ok', true, 'already_friends', true);
+  end if;
+
+  update public.friendships
+  set addressee_id = v_uid,
+      status = 'accepted',
+      accepted_at = now()
+  where id = v_invite.id;
+
+  return jsonb_build_object('ok', true, 'friend_id', v_invite.requester_id);
+end;
+$$;
+
+-- 列出当前用户所有已确认好友 RPC
+create or replace function public.list_my_friends()
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'friendship_id', f.id,
+      'friend_id', case when f.requester_id = auth.uid() then f.addressee_id else f.requester_id end,
+      'display_name', coalesce(nullif(p.display_name, ''), 'Archive Friend'),
+      'role', f.role,
+      'accepted_at', f.accepted_at
+    ) order by f.accepted_at desc nulls last
+  ), '[]'::jsonb)
+  from public.friendships f
+  left join public.profiles p
+    on p.id = (case when f.requester_id = auth.uid() then f.addressee_id else f.requester_id end)
+  where f.status = 'accepted'
+    and (f.requester_id = auth.uid() or f.addressee_id = auth.uid());
+$$;
+
+-- 获取好友的只读档案室（自动隔离 is_cycle = true 私密周期记录）
+create or replace function public.get_friend_archive(p_friend_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_is_friend boolean;
+  v_name text;
+  v_records jsonb;
+  v_types jsonb;
+begin
+  if v_uid is null then
+    return null;
+  end if;
+
+  select exists (
+    select 1 from public.friendships
+    where status = 'accepted'
+      and (
+        (requester_id = v_uid and addressee_id = p_friend_id)
+        or (requester_id = p_friend_id and addressee_id = v_uid)
+      )
+  ) into v_is_friend;
+
+  if not v_is_friend then
+    return null;
+  end if;
+
+  select coalesce(nullif(display_name, ''), 'Archive Friend')
+  into v_name
+  from public.profiles
+  where id = p_friend_id;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', ct.id,
+      'name', ct.name,
+      'color', ct.color,
+      'is_cycle', ct.is_cycle
+    ) order by ct.created_at asc
+  ), '[]'::jsonb)
+  into v_types
+  from public.custom_types ct
+  where ct.user_id = p_friend_id and ct.is_cycle = false;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', r.id,
+      'type', r.type,
+      'title', r.title,
+      'status', r.status,
+      'tier', r.tier,
+      'tier_order', r.tier_order,
+      'completed_at', r.completed_at,
+      'tags', r.tags,
+      'notes', r.notes,
+      'cover_url', r.cover_url,
+      'metadata', r.metadata,
+      'created_at', r.created_at
+    ) order by r.completed_at desc nulls last, r.created_at desc
+  ), '[]'::jsonb)
+  into v_records
+  from public.records r
+  where r.user_id = p_friend_id
+    and not exists (
+      select 1 from public.custom_types ct
+      where ct.user_id = p_friend_id
+        and ct.is_cycle = true
+        and r.type = 'custom:' || ct.id::text
+    );
+
+  return jsonb_build_object(
+    'display_name', coalesce(v_name, 'Archive Friend'),
+    'custom_types', v_types,
+    'records', v_records
+  );
+end;
+$$;
+
+grant execute on function public.accept_friend_invite(text) to authenticated;
+grant execute on function public.list_my_friends() to authenticated;
+grant execute on function public.get_friend_archive(uuid) to authenticated;

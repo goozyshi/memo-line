@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Gamepad2, LogOut, Pencil, Search, Trophy, X } from 'lucide-react';
+import { Download, Gamepad2, LogOut, Pencil, Search, Trophy, Users, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deletePhotoFromStorage } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
 import { CustomTypeModal } from './CustomTypeModal';
+import { FriendsModal } from './FriendsModal';
 import { PhotoWall } from './PhotoWall';
 import { RecordModal } from './RecordModal';
 import { ShareModal } from './ShareModal';
@@ -19,6 +20,7 @@ import {
   getTypeLabel,
   recordsToCsv,
   type CustomType,
+  type FriendSummary,
   type RecordType,
   type Tier,
   type TimelineRecord,
@@ -63,6 +65,8 @@ export function MemoLineApp() {
     viewHint?: 'gallery' | 'tier' | 'photos';
     label: string;
   } | null>(null);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [visitingFriend, setVisitingFriend] = useState<FriendSummary | null>(null);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -85,6 +89,35 @@ export function MemoLineApp() {
     setLoading(false);
   }, []);
 
+  const visitFriend = useCallback(async (friend: FriendSummary) => {
+    setLoading(true);
+    const supabase = createClient();
+    const { data } = await supabase.rpc('get_friend_archive', {
+      p_friend_id: friend.friend_id,
+    });
+    const payload = data as {
+      display_name?: string;
+      custom_types?: CustomType[];
+      records?: TimelineRecord[];
+    } | null;
+    if (payload) {
+      setVisitingFriend(friend);
+      setRecords(payload.records ?? []);
+      setCustomTypes(payload.custom_types ?? []);
+      setTypeFilter('all');
+      setViewMode('gallery');
+      setKeyword('');
+    }
+    setLoading(false);
+  }, []);
+
+  const exitFriendVisit = useCallback(() => {
+    setVisitingFriend(null);
+    setTypeFilter('all');
+    setViewMode('gallery');
+    fetchAll();
+  }, [fetchAll]);
+
   const checkSession = useCallback(async () => {
     const supabase = createClient();
     const {
@@ -94,6 +127,11 @@ export function MemoLineApp() {
     setUserEmail(user?.email ?? '');
     setAuthChecked(true);
     if (user) {
+      const name = (user.email ?? '').split('@')[0] || 'Archive';
+      supabase
+        .from('profiles')
+        .upsert({ id: user.id, display_name: name })
+        .then(() => {});
       fetchAll();
     }
   }, [fetchAll]);
@@ -269,15 +307,20 @@ export function MemoLineApp() {
             onClick={() => setDrawerOpen(true)}
             className="flex items-center gap-3 text-left min-w-0 group"
           >
-            <div className="w-8 h-8 rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#0B0B0C] flex items-center justify-center text-xs font-semibold tracking-wider shrink-0">
-              {avatarInitial}
+            <div className="w-8 h-8 rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#0B0B0C] flex items-center justify-center text-xs font-semibold tracking-wider shrink-0 uppercase">
+              {visitingFriend
+                ? visitingFriend.display_name.slice(0, 1)
+                : avatarInitial}
             </div>
             <div className="min-w-0">
               <div className="text-[12px] font-bold tracking-[0.14em] uppercase truncate group-hover:text-[#002FA7] dark:group-hover:text-[#4C7DFF] transition-colors">
-                {displayName}
+                {visitingFriend
+                  ? `${visitingFriend.display_name}'S ARCHIVE`
+                  : displayName}
               </div>
               <div className="text-[10px] tracking-[0.18em] uppercase text-[#767570] dark:text-[#8E8D88] mt-0.5">
                 {[
+                  visitingFriend ? 'VISITING' : null,
                   viewMode === 'tier'
                     ? 'TIER ARCHIVE'
                     : viewMode === 'stats'
@@ -293,7 +336,16 @@ export function MemoLineApp() {
             </div>
           </button>
 
-          {!cycleTypeKeys.has(typeFilter) && (
+          {visitingFriend ? (
+            <button
+              type="button"
+              onClick={exitFriendVisit}
+              className="px-3 py-1.5 rounded-full border border-black/15 dark:border-white/20 text-[10px] tracking-[0.16em] uppercase hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors"
+            >
+              返回我的
+            </button>
+          ) : (
+            !cycleTypeKeys.has(typeFilter) && (
             <button
               type="button"
               onClick={() => {
@@ -341,6 +393,7 @@ export function MemoLineApp() {
                 <path d="M7 9L12 4L17 9" />
               </svg>
             </button>
+            )
           )}
         </header>
 
@@ -611,20 +664,22 @@ export function MemoLineApp() {
           )}
         </main>
 
-        {/* 底部：无 Tab 栏，低调纯黑微毛玻璃悬浮 "+" */}
-        <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40">
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setModalOpen(true);
-            }}
-            aria-label="新增藏品"
-            className="h-11 w-24 rounded-full bg-[#111111]/88 dark:bg-[#F4F3EF]/90 text-white dark:text-[#111111] backdrop-blur-xl border border-white/10 dark:border-black/10 shadow-[0_12px_32px_rgba(0,0,0,0.22)] flex items-center justify-center hover:scale-[1.03] active:scale-[0.97] transition-transform"
-          >
-            <span className="text-2xl font-light leading-none">+</span>
-          </button>
-        </div>
+        {/* 底部：无 Tab 栏，低调纯黑微毛玻璃悬浮 "+"（拜访好友时隐藏） */}
+        {!visitingFriend && (
+          <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40">
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setModalOpen(true);
+              }}
+              aria-label="新增藏品"
+              className="h-11 w-24 rounded-full bg-[#111111]/88 dark:bg-[#F4F3EF]/90 text-white dark:text-[#111111] backdrop-blur-xl border border-white/10 dark:border-black/10 shadow-[0_12px_32px_rgba(0,0,0,0.22)] flex items-center justify-center hover:scale-[1.03] active:scale-[0.97] transition-transform"
+            >
+              <span className="text-2xl font-light leading-none">+</span>
+            </button>
+          </div>
+        )}
 
         {/* 策展工具抽屉（视图、分类、搜索、导出） */}
         {drawerOpen && (
@@ -769,8 +824,19 @@ export function MemoLineApp() {
                 </div>
               </div>
 
-              {/* 底部导出与退出 */}
+              {/* 底部好友、导出与退出 */}
               <div className="pt-6 border-t border-black/10 dark:border-white/10 space-y-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setFriendsOpen(true);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15 font-medium"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  好友档案室
+                </button>
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -968,6 +1034,12 @@ export function MemoLineApp() {
         viewHint={shareTarget?.viewHint ?? 'gallery'}
         targetLabel={shareTarget?.label ?? ''}
         onClose={() => setShareTarget(null)}
+      />
+
+      <FriendsModal
+        open={friendsOpen}
+        onClose={() => setFriendsOpen(false)}
+        onVisitFriend={visitFriend}
       />
     </div>
   );
