@@ -58,7 +58,7 @@ async function SharedContent({
           className="mt-8 inline-flex items-center gap-1.5 text-xs tracking-[0.18em] uppercase text-[#111111]/70 dark:text-white/70 hover:text-[#111111] dark:hover:text-white transition-colors"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7]" />
-          trace-line
+          memo-line
         </Link>
       </div>
     );
@@ -126,7 +126,7 @@ async function SharedContent({
                 className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#111111]/65 dark:text-white/65 hover:text-[#111111] dark:hover:text-white transition-colors"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#4C7DFF]" />
-                trace-line
+                memo-line
               </Link>
             </footer>
           </div>
@@ -158,7 +158,7 @@ async function SharedContent({
             className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#111111]/65 dark:text-white/65"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#4C7DFF]" />
-            trace-line
+            memo-line
           </Link>
         </header>
 

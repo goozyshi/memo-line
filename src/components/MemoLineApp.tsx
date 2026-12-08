@@ -190,7 +190,7 @@ export function MemoLineApp() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `trace-line-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    a.download = `memo-line-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -225,7 +225,7 @@ export function MemoLineApp() {
     return <AuthGate onAuthenticated={checkSession} />;
   }
 
-  const displayName = userEmail ? `${userEmail.split('@')[0]}'s Archive` : 'Trace Line';
+  const displayName = userEmail ? `${userEmail.split('@')[0]}'s Archive` : 'Memo Line';
   const avatarInitial = (userEmail[0] || 'T').toUpperCase();
   const activeFilterLabel =
     typeFilter === 'all' ? null : getTypeLabel(typeFilter, customTypes);
