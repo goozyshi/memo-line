@@ -11,6 +11,7 @@ import {
 
 interface SharedPayload {
   target_type: 'item' | 'collection' | 'timeline';
+  filter_type?: string | null;
   item?: TimelineRecord;
   collection?: { id: string; name: string; description?: string | null };
   items?: TimelineRecord[];
@@ -152,10 +153,15 @@ async function SharedContent({
   }
 
   const items = payload.items ?? [];
+  const isPhotoWall = payload.filter_type === 'photo';
   const heading =
     payload.target_type === 'collection'
       ? payload.collection?.name ?? 'COLLECTION'
-      : 'ARCHIVE';
+      : isPhotoWall
+        ? 'PHOTO WALL'
+        : payload.filter_type && RECORD_TYPE_LABEL[payload.filter_type]
+          ? `${RECORD_TYPE_LABEL[payload.filter_type]} · ARCHIVE`
+          : 'ARCHIVE';
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] text-[#111111] dark:bg-[#0B0B0C] dark:text-[#F4F3EF] pb-20">
@@ -166,7 +172,7 @@ async function SharedContent({
               {heading}
             </h1>
             <p className="mt-0.5 text-[10px] tracking-[0.18em] uppercase text-[#767570]">
-              {String(items.length).padStart(2, '0')} ITEMS
+              {String(items.length).padStart(2, '0')} {isPhotoWall ? 'FRAMES' : 'ITEMS'}
             </p>
           </div>
           <Link
@@ -178,7 +184,27 @@ async function SharedContent({
           </Link>
         </header>
 
-        <main className="pt-8 grid grid-cols-2 gap-x-5 gap-y-10 items-start">
+        {isPhotoWall ? (
+          <main className="pt-5 columns-2 gap-3 space-y-3">
+            {items
+              .filter((i) => Boolean(i.cover_url))
+              .map((item) => (
+                <figure
+                  key={item.id}
+                  className="break-inside-avoid overflow-hidden bg-[#E9E7E1] dark:bg-[#171719]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.cover_url!}
+                    alt={item.title}
+                    loading="lazy"
+                    className="w-full h-auto block object-cover"
+                  />
+                </figure>
+              ))}
+          </main>
+        ) : (
+          <main className="pt-8 grid grid-cols-2 gap-x-5 gap-y-10 items-start">
           {items.map((item, idx) => {
             const typeLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
             return (
@@ -206,7 +232,8 @@ async function SharedContent({
               </article>
             );
           })}
-        </main>
+          </main>
+        )}
       </div>
     </div>
   );

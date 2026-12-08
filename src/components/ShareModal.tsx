@@ -9,6 +9,7 @@ interface ShareModalProps {
   open: boolean;
   targetType: 'item' | 'timeline';
   targetId?: string | null;
+  filterType?: string | null;
   targetLabel: string;
   onClose: () => void;
 }
@@ -17,6 +18,7 @@ export function ShareModal({
   open,
   targetType,
   targetId = null,
+  filterType = null,
   targetLabel,
   onClose,
 }: ShareModalProps) {
@@ -48,6 +50,12 @@ export function ShareModal({
         query = query.is('target_id', null);
       }
 
+      if (filterType) {
+        query = query.eq('filter_type', filterType);
+      } else {
+        query = query.is('filter_type', null);
+      }
+
       const { data } = await query;
       if (!active) return;
       const existing = (data?.[0] as ShareLink | undefined) ?? null;
@@ -62,7 +70,7 @@ export function ShareModal({
     return () => {
       active = false;
     };
-  }, [open, targetType, targetId]);
+  }, [open, targetType, targetId, filterType]);
 
   if (!open) return null;
 
@@ -101,6 +109,7 @@ export function ShareModal({
           user_id: user.id,
           target_type: targetType,
           target_id: targetId,
+          filter_type: filterType,
           hide_notes: hideNotes,
           hide_tier: hideTier,
           hide_date: hideDate,

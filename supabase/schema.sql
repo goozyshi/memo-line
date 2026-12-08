@@ -53,6 +53,7 @@ create table if not exists public.share_links (
   token text not null unique default encode(gen_random_bytes(16), 'hex'),
   target_type text not null check (target_type in ('item', 'collection', 'timeline')),
   target_id uuid null,
+  filter_type text null,
   access_level text not null default 'link_only' check (access_level in ('link_only', 'public')),
   hide_notes boolean not null default false,
   hide_tier boolean not null default false,
@@ -181,6 +182,7 @@ begin
   if v_link.target_type = 'timeline' then
     select jsonb_build_object(
       'target_type', 'timeline',
+      'filter_type', v_link.filter_type,
       'items', coalesce((
         select jsonb_agg(
           jsonb_build_object(
@@ -198,6 +200,18 @@ begin
         )
         from public.records r
         where r.user_id = v_link.user_id
+          and (
+            (v_link.filter_type is not null and r.type = v_link.filter_type)
+            or (
+              v_link.filter_type is null
+              and not exists (
+                select 1 from public.custom_types ct
+                where ct.user_id = v_link.user_id
+                  and ct.is_cycle = true
+                  and r.type = 'custom:' || ct.id::text
+              )
+            )
+          )
       ), '[]'::jsonb)
     ) into v_result;
 

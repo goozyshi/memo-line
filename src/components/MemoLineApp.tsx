@@ -51,6 +51,7 @@ export function MemoLineApp() {
   const [shareTarget, setShareTarget] = useState<{
     type: 'item' | 'timeline';
     id?: string | null;
+    filterType?: string | null;
     label: string;
   } | null>(null);
 
@@ -285,9 +286,26 @@ export function MemoLineApp() {
 
           <button
             type="button"
-            onClick={() =>
-              setShareTarget({ type: 'timeline', id: null, label: displayName })
-            }
+            onClick={() => {
+              const currentFilter =
+                viewMode === 'photos'
+                  ? 'photo'
+                  : typeFilter === 'all'
+                    ? null
+                    : typeFilter;
+              const label =
+                currentFilter === 'photo'
+                  ? '照片墙'
+                  : currentFilter
+                    ? `${getTypeLabel(currentFilter, customTypes)}藏品`
+                    : displayName;
+              setShareTarget({
+                type: 'timeline',
+                id: null,
+                filterType: currentFilter,
+                label,
+              });
+            }}
             aria-label="分享藏品馆"
             className="w-10 h-10 -mr-2 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
           >
@@ -809,6 +827,7 @@ export function MemoLineApp() {
         open={Boolean(shareTarget)}
         targetType={shareTarget?.type ?? 'item'}
         targetId={shareTarget?.id ?? null}
+        filterType={shareTarget?.filterType ?? null}
         targetLabel={shareTarget?.label ?? ''}
         onClose={() => setShareTarget(null)}
       />
