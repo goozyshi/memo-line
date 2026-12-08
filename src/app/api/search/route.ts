@@ -145,22 +145,29 @@ async function searchSteam(q: string): Promise<SearchCandidate[]> {
 }
 
 async function searchBangumiGames(q: string): Promise<SearchCandidate[]> {
-  const url = `https://api.bgm.tv/search/subject/${encodeURIComponent(q)}?type=4&responseGroup=small&max_results=6`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'MemoLine/1.0 (https://github.com/goozyshi/memo-line)' },
+  const res = await fetch('https://api.bgm.tv/v0/search/subjects?limit=8', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'MemoLine/1.0 (https://github.com/goozyshi/memo-line)',
+    },
+    body: JSON.stringify({
+      keyword: q,
+      filter: { type: [4] },
+    }),
     next: { revalidate: 3600 },
   });
   if (!res.ok) return [];
   const data = await res.json();
 
-  return (data.list ?? []).map((item: {
+  return (data.data ?? []).map((item: {
     id: number;
     name?: string;
     name_cn?: string;
-    air_date?: string;
+    date?: string;
     images?: { large?: string; common?: string; medium?: string };
   }) => {
-    const year = item.air_date ? Number(item.air_date.slice(0, 4)) : undefined;
+    const year = item.date ? Number(item.date.slice(0, 4)) : undefined;
     return {
       external_id: `bgm:game:${item.id}`,
       type: 'game',

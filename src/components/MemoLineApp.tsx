@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, LogOut, Plus, Search, Share2 } from 'lucide-react';
+import { Download, LogOut, Menu, Search, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
@@ -12,36 +12,39 @@ import { StatsView } from './StatsView';
 import { TierBoard } from './TierBoard';
 import {
   RECORD_TYPES,
-  STATUS_META,
-  TIER_LIST,
-  TIER_META,
   getStatusLabel,
   getTypeColor,
   getTypeLabel,
   recordsToCsv,
   type CustomType,
-  type RecordStatus,
   type RecordType,
   type Tier,
   type TimelineRecord,
 } from '@/lib/types';
 
+function getGalleryAspect(type: string, isLead: boolean): string {
+  if (type === 'music') return 'aspect-square';
+  if (isLead) return 'aspect-[4/5]';
+  if (type === 'event' || type.startsWith('custom:')) return 'aspect-[4/5]';
+  return 'aspect-[2/3]';
+}
+
 export function MemoLineApp() {
   const [authChecked, setAuthChecked] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string>('');
   const [records, setRecords] = useState<TimelineRecord[]>([]);
   const [customTypes, setCustomTypes] = useState<CustomType[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [viewMode, setViewMode] = useState<'timeline' | 'tier' | 'stats'>('timeline');
+  const [viewMode, setViewMode] = useState<'gallery' | 'tier' | 'stats'>('gallery');
   const [typeFilter, setTypeFilter] = useState<RecordType | 'all'>('all');
   const [keyword, setKeyword] = useState('');
-  const [statusFilter, setStatusFilter] = useState<RecordStatus | 'all'>('all');
-  const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all');
 
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [inspectItem, setInspectItem] = useState<TimelineRecord | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [customTypeOpen, setCustomTypeOpen] = useState(false);
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [editing, setEditing] = useState<TimelineRecord | null>(null);
   const [shareTarget, setShareTarget] = useState<{
     type: 'item' | 'timeline';
@@ -76,6 +79,7 @@ export function MemoLineApp() {
       data: { user },
     } = await supabase.auth.getUser();
     setUserId(user?.id ?? null);
+    setUserEmail(user?.email ?? '');
     setAuthChecked(true);
     if (user) {
       fetchAll();
@@ -96,28 +100,24 @@ export function MemoLineApp() {
     return records.filter((r) => {
       if (viewMode === 'tier' && cycleTypeKeys.has(r.type)) return false;
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
-      if (viewMode === 'timeline' && statusFilter !== 'all' && r.status !== statusFilter) {
-        return false;
-      }
-      if (viewMode === 'timeline' && tierFilter !== 'all' && r.tier !== tierFilter) {
-        return false;
-      }
       if (q) {
         const hay = `${r.title} ${r.notes ?? ''} ${(r.tags ?? []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [records, typeFilter, keyword, statusFilter, tierFilter, viewMode, cycleTypeKeys]);
+  }, [records, typeFilter, keyword, viewMode, cycleTypeKeys]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, TimelineRecord[]>();
+  const groupedByMonth = useMemo(() => {
+    const map = new Map<string, { year: string; month: string; items: TimelineRecord[] }>();
     for (const item of filtered) {
       const dateStr = item.completed_at || item.created_at?.slice(0, 10) || '';
-      const key = dateStr ? dateStr.slice(0, 7) : '未设日期';
-      const list = map.get(key) ?? [];
-      list.push(item);
-      map.set(key, list);
+      const year = dateStr ? dateStr.slice(0, 4) : '2026';
+      const month = dateStr ? dateStr.slice(5, 7) : '00';
+      const key = `${year}-${month}`;
+      const existing = map.get(key) ?? { year, month, items: [] };
+      existing.items.push(item);
+      map.set(key, existing);
     }
     return Array.from(map.entries());
   }, [filtered]);
@@ -128,7 +128,7 @@ export function MemoLineApp() {
   );
 
   const activeAccentColor = useMemo(
-    () => (typeFilter === 'all' ? '#0071e3' : getTypeColor(typeFilter, customTypes)),
+    () => (typeFilter === 'all' ? '#002FA7' : getTypeColor(typeFilter, customTypes)),
     [typeFilter, customTypes]
   );
 
@@ -187,10 +187,9 @@ export function MemoLineApp() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `memo-line-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    a.download = `trace-line-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
-    setExportMenuOpen(false);
   }
 
   async function handleLogout() {
@@ -199,12 +198,22 @@ export function MemoLineApp() {
     setUserId(null);
     setRecords([]);
     setCustomTypes([]);
+    setDrawerOpen(false);
+  }
+
+  function switchView(next: 'gallery' | 'tier' | 'stats') {
+    setViewMode(next);
+    if (next === 'tier' && (typeFilter === 'all' || cycleTypeKeys.has(typeFilter))) {
+      const firstNonCycle = records.find((r) => !cycleTypeKeys.has(r.type))?.type;
+      setTypeFilter(firstNonCycle ?? 'movie_tv');
+    }
+    setDrawerOpen(false);
   }
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-[#6e6e73] dark:text-[#98989d]">
-        加载中...
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0B0B0C] text-xs tracking-[0.2em] uppercase text-[#767570]">
+        Loading
       </div>
     );
   }
@@ -213,354 +222,453 @@ export function MemoLineApp() {
     return <AuthGate onAuthenticated={checkSession} />;
   }
 
+  const displayName = userEmail ? `${userEmail.split('@')[0]}'s Archive` : 'Trace Line';
+  const avatarInitial = (userEmail[0] || 'T').toUpperCase();
+  const activeFilterLabel =
+    typeFilter === 'all' ? null : getTypeLabel(typeFilter, customTypes);
+
   return (
-    <div className="min-h-screen pb-28">
-      <header className="sticky top-0 z-30 bg-[#f5f5f7]/80 dark:bg-black/80 backdrop-blur-xl border-b border-black/6 dark:border-white/10 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[16px] font-semibold tracking-tight truncate">
-              Memo Line
-            </span>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="视图切换"
-            className="inline-flex items-center p-0.5 rounded-xl bg-black/[0.06] dark:bg-white/[0.10]"
+    <div className="min-h-screen bg-[#F7F6F2] text-[#111111] dark:bg-[#0B0B0C] dark:text-[#F4F3EF] selection:bg-[#002FA7] selection:text-white">
+      <div className="mx-auto max-w-md min-h-screen pb-32">
+        {/* 顶部：极简头像 + 馆名 + 几何分享与菜单 */}
+        <header className="sticky top-0 z-30 flex items-center justify-between px-6 py-5 pt-[calc(1.25rem+env(safe-area-inset-top))] bg-[#F7F6F2]/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="flex items-center gap-3 text-left min-w-0"
           >
-            {(
-              [
-                { id: 'timeline', label: '时间线' },
-                { id: 'tier', label: '节奏榜' },
-                { id: 'stats', label: '统计' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={viewMode === tab.id}
-                onClick={() => {
-                  setViewMode(tab.id);
-                  if (tab.id === 'tier' && (typeFilter === 'all' || cycleTypeKeys.has(typeFilter))) {
-                    const firstNonCycle = records.find((r) => !cycleTypeKeys.has(r.type))?.type;
-                    setTypeFilter(firstNonCycle ?? 'movie_tv');
-                  }
-                }}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-[10px] text-xs font-medium transition ${
-                  viewMode === tab.id
-                    ? 'bg-white dark:bg-[#2c2c2e] text-[#1d1d1f] dark:text-white shadow-xs'
-                    : 'text-[#6e6e73] dark:text-[#98989d]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+            <div className="w-8 h-8 rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#0B0B0C] flex items-center justify-center text-xs font-semibold tracking-wider shrink-0">
+              {avatarInitial}
+            </div>
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold tracking-[-0.02em] truncate">
+                {displayName}
+              </div>
+              {(activeFilterLabel || viewMode !== 'gallery') && (
+                <div className="text-[10px] tracking-[0.16em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                  {[
+                    viewMode === 'tier' ? '节奏榜' : viewMode === 'stats' ? '统计' : null,
+                    activeFilterLabel,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              )}
+            </div>
+          </button>
 
-          <div className="flex items-center relative">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() =>
-                setShareTarget({ type: 'timeline', id: null, label: '完整时间线' })
+                setShareTarget({ type: 'timeline', id: null, label: displayName })
               }
-              aria-label="分享时间线"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#6e6e73] dark:text-[#98989d] hover:bg-black/5 dark:hover:bg-white/10"
+              aria-label="分享藏品馆"
+              className="w-10 h-10 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
             >
-              <Share2 className="w-[17px] h-[17px]" />
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="square"
+              >
+                <path d="M4 17V20H20V17" />
+                <path d="M12 15V4" />
+                <path d="M7 9L12 4L17 9" />
+              </svg>
             </button>
             <button
               type="button"
-              onClick={() => setExportMenuOpen((v) => !v)}
-              aria-label="导出数据"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#6e6e73] dark:text-[#98989d] hover:bg-black/5 dark:hover:bg-white/10"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="打开策展菜单"
+              className="w-10 h-10 -mr-2 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
             >
-              <Download className="w-[17px] h-[17px]" />
+              <Menu className="w-5 h-5 stroke-[1.6]" />
             </button>
-            {exportMenuOpen && (
-              <div className="absolute right-8 top-11 z-40 w-32 rounded-2xl bg-white/95 dark:bg-[#2c2c2e]/95 backdrop-blur-xl shadow-lg border border-black/10 dark:border-white/15 p-1.5 space-y-0.5">
+          </div>
+        </header>
+
+        <main className="px-6 pt-2">
+          {loading && records.length === 0 ? (
+            <p className="text-center text-xs tracking-[0.2em] uppercase text-[#767570] py-24">
+              Loading
+            </p>
+          ) : viewMode === 'stats' ? (
+            <StatsView
+              records={filtered}
+              accentColor={activeAccentColor}
+              activeCustomType={activeCustomType}
+              onSelectRecord={(item) => setInspectItem(item)}
+            />
+          ) : viewMode === 'tier' ? (
+            <TierBoard
+              records={filtered}
+              onChangeTier={handleChangeTier}
+              onSelectRecord={(item) => setInspectItem(item)}
+            />
+          ) : filtered.length === 0 ? (
+            <div className="py-28 text-center space-y-4">
+              <p className="text-xs tracking-[0.22em] uppercase text-[#767570]">
+                Empty Archive
+              </p>
+              <p className="text-sm text-[#767570] dark:text-[#8E8D88]">
+                点击下方 + 收藏第一件作品
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-20 pt-4">
+              {groupedByMonth.map(([key, group]) => {
+                const ordered = [...group.items].sort((a, b) => {
+                  const aS = a.tier === 'S' ? 1 : 0;
+                  const bS = b.tier === 'S' ? 1 : 0;
+                  return bS - aS;
+                });
+
+                return (
+                  <section key={key} className="relative">
+                    {/* 巨大半透明月份数字水印 */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none select-none absolute -top-10 -left-2 text-[132px] font-black leading-none tracking-[-0.06em] text-black/[0.045] dark:text-white/[0.05]"
+                    >
+                      {group.month}
+                    </div>
+
+                    <div className="relative z-10 grid grid-cols-2 gap-x-5 gap-y-12 pt-10 items-start">
+                      {ordered.map((item, idx) => {
+                        const isLead =
+                          idx === 0 &&
+                          (ordered.length === 1 ||
+                            ordered.length % 2 === 1 ||
+                            item.tier === 'S');
+                        const offsetClass = !isLead && idx % 2 === 1 ? 'mt-10' : '';
+                        const catLabel = getTypeLabel(item.type, customTypes);
+
+                        return (
+                          <article
+                            key={item.id}
+                            onClick={() => setInspectItem(item)}
+                            className={`group cursor-pointer ${
+                              isLead ? 'col-span-2' : ''
+                            } ${offsetClass}`}
+                          >
+                            <Cover
+                              title={item.title}
+                              coverUrl={item.cover_url}
+                              recordType={item.type}
+                              categoryLabel={catLabel}
+                              gallery
+                              className={`w-full ${getGalleryAspect(item.type, isLead)}`}
+                            />
+
+                            <div className="mt-3.5 space-y-1">
+                              <h2
+                                className={`font-bold tracking-[-0.03em] leading-[1.15] ${
+                                  isLead ? 'text-2xl' : 'text-[17px]'
+                                }`}
+                              >
+                                {item.title}
+                              </h2>
+                              <p className="text-[11px] tracking-[0.12em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                                {group.year} · {catLabel}
+                              </p>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </main>
+
+        {/* 底部：无 Tab 栏，唯一细长克莱因蓝悬浮 "+" */}
+        <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40">
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setModalOpen(true);
+            }}
+            aria-label="新增藏品"
+            className="h-11 w-28 rounded-full bg-[#002FA7] text-white shadow-[0_12px_32px_rgba(0,47,167,0.35)] flex items-center justify-center hover:scale-[1.03] active:scale-[0.97] transition-transform"
+          >
+            <span className="text-2xl font-light leading-none">+</span>
+          </button>
+        </div>
+
+        {/* 策展工具抽屉（视图、分类、搜索、导出） */}
+        {drawerOpen && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setDrawerOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
+          >
+            <div className="w-full max-w-xs h-full bg-[#F7F6F2] dark:bg-[#111113] p-6 flex flex-col justify-between overflow-y-auto">
+              <div className="space-y-7">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs tracking-[0.2em] uppercase text-[#767570]">
+                    Curate
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    aria-label="关闭菜单"
+                    className="w-9 h-9 -mr-2 flex items-center justify-center"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* 视图切换 */}
+                <div className="space-y-2">
+                  <div className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
+                    视图
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'gallery', label: '画廊' },
+                        { id: 'tier', label: '节奏榜' },
+                        { id: 'stats', label: '统计' },
+                      ] as const
+                    ).map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => switchView(v.id)}
+                        className={`py-2.5 text-xs font-medium border transition-colors ${
+                          viewMode === v.id
+                            ? 'bg-[#002FA7] border-[#002FA7] text-white'
+                            : 'border-black/10 dark:border-white/15'
+                        }`}
+                      >
+                        {v.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 搜索 */}
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#767570] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    placeholder="检索标题、标签或备注..."
+                    className="w-full py-2.5 pl-9 pr-3 text-sm bg-transparent border-b border-black/15 dark:border-white/15 outline-none focus:border-[#002FA7]"
+                  />
+                </div>
+
+                {/* 分类筛选 */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
+                      分类
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setCustomTypeOpen(true);
+                      }}
+                      className="text-xs text-[#002FA7] dark:text-[#4C7DFF] font-medium"
+                    >
+                      + 自定义
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTypeFilter('all');
+                        setDrawerOpen(false);
+                      }}
+                      className={`px-3 py-1.5 text-xs border transition-colors ${
+                        typeFilter === 'all'
+                          ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
+                          : 'border-black/12 dark:border-white/15'
+                      }`}
+                    >
+                      全部
+                    </button>
+                    {RECORD_TYPES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter(t.id);
+                          setDrawerOpen(false);
+                        }}
+                        className={`px-3 py-1.5 text-xs border transition-colors ${
+                          typeFilter === t.id
+                            ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
+                            : 'border-black/12 dark:border-white/15'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                    {customTypes.map((ct) => {
+                      const key = `custom:${ct.id}`;
+                      return (
+                        <button
+                          key={ct.id}
+                          type="button"
+                          onClick={() => {
+                            setTypeFilter(key);
+                            setDrawerOpen(false);
+                          }}
+                          className={`px-3 py-1.5 text-xs border transition-colors ${
+                            typeFilter === key
+                              ? 'bg-[#111111] text-white border-[#111111] dark:bg-white dark:text-[#111111]'
+                              : 'border-black/12 dark:border-white/15'
+                          }`}
+                        >
+                          {ct.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* 底部导出与退出 */}
+              <div className="pt-6 border-t border-black/10 dark:border-white/10 space-y-2 text-xs">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadFile(
+                        JSON.stringify(records, null, 2),
+                        'application/json',
+                        'json'
+                      )
+                    }
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadFile(
+                        recordsToCsv(records, customTypes),
+                        'text/csv;charset=utf-8',
+                        'csv'
+                      )
+                    }
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    CSV
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    downloadFile(
-                      JSON.stringify(records, null, 2),
-                      'application/json',
-                      'json'
-                    )
-                  }
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
+                  onClick={handleLogout}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-[#767570] hover:text-[#111111] dark:hover:text-white"
                 >
-                  导出 JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadFile(
-                      recordsToCsv(records, customTypes),
-                      'text/csv;charset=utf-8',
-                      'csv'
-                    )
-                  }
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
-                >
-                  导出 CSV
+                  <LogOut className="w-3.5 h-3.5" />
+                  退出登录
                 </button>
               </div>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="退出登录"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#6e6e73] dark:text-[#98989d] hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              <LogOut className="w-[17px] h-[17px]" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
-        <div className="space-y-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <button
-              type="button"
-              onClick={() => setTypeFilter('all')}
-              className={`min-h-[34px] px-3.5 rounded-full text-[13px] font-medium shrink-0 transition ${
-                typeFilter === 'all'
-                  ? 'bg-[#1d1d1f] text-white dark:bg-white dark:text-[#1d1d1f]'
-                  : 'bg-white dark:bg-[#1c1c1e] text-[#6e6e73] dark:text-[#aeaeb2] border border-black/6 dark:border-white/10'
-              }`}
-            >
-              全部
-            </button>
-            {RECORD_TYPES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTypeFilter(t.id)}
-                className={`min-h-[34px] px-3.5 rounded-full text-[13px] font-medium shrink-0 transition ${
-                  typeFilter === t.id
-                    ? 'bg-[#1d1d1f] text-white dark:bg-white dark:text-[#1d1d1f]'
-                    : 'bg-white dark:bg-[#1c1c1e] text-[#6e6e73] dark:text-[#aeaeb2] border border-black/6 dark:border-white/10'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-            {customTypes.map((ct) => {
-              const key = `custom:${ct.id}`;
-              const active = typeFilter === key;
-              return (
-                <button
-                  key={ct.id}
-                  type="button"
-                  onClick={() => setTypeFilter(key)}
-                  className={`min-h-[34px] px-3.5 rounded-full text-[13px] font-medium shrink-0 inline-flex items-center gap-1.5 transition ${
-                    active
-                      ? 'text-white'
-                      : 'bg-white dark:bg-[#1c1c1e] text-[#6e6e73] dark:text-[#aeaeb2] border border-black/6 dark:border-white/10'
-                  }`}
-                  style={active ? { backgroundColor: ct.color } : undefined}
-                >
-                  {!active && (
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: ct.color }}
-                    />
-                  )}
-                  {ct.name}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setCustomTypeOpen(true)}
-              className="min-h-[34px] px-3 rounded-full text-[13px] font-medium shrink-0 border border-dashed border-black/15 dark:border-white/20 text-[#6e6e73] dark:text-[#aeaeb2] hover:text-[#1d1d1f] dark:hover:text-white"
-            >
-              + 分类
-            </button>
-          </div>
-
-          {viewMode !== 'stats' && (
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#6e6e73] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜索标题、标签、备注..."
-                className="w-full min-h-[42px] rounded-xl bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 pl-10 pr-4 text-[15px] outline-none focus:ring-2 focus:ring-[#0071e3]/35"
-              />
             </div>
-          )}
-
-          {viewMode === 'timeline' && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {(['all', 'completed', 'in_progress', 'planned', 'revisited', 'dropped'] as const).map(
-                (st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={`min-h-[32px] px-3 rounded-full text-xs font-medium shrink-0 transition ${
-                      statusFilter === st
-                        ? 'bg-[#0071e3] dark:bg-[#0a84ff] text-white'
-                        : 'bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 text-[#6e6e73] dark:text-[#aeaeb2]'
-                    }`}
-                  >
-                    {st === 'all'
-                      ? '全状态'
-                      : getStatusLabel(typeFilter === 'all' ? 'movie_tv' : typeFilter, st)}
-                  </button>
-                )
-              )}
-              <span className="w-px h-4 bg-black/10 dark:bg-white/15 mx-1 shrink-0" />
-              {TIER_LIST.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTierFilter(tierFilter === t ? 'all' : t)}
-                  className={`w-8 h-8 rounded-lg text-xs font-bold shrink-0 transition ${
-                    tierFilter === t
-                      ? TIER_META[t].pillClass
-                      : 'bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 text-[#6e6e73] dark:text-[#aeaeb2]'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {loading && records.length === 0 ? (
-          <p className="text-center text-sm text-[#6e6e73] dark:text-[#98989d] py-16">
-            加载记录中...
-          </p>
-        ) : viewMode === 'stats' ? (
-          <StatsView
-            records={filtered}
-            accentColor={activeAccentColor}
-            activeCustomType={activeCustomType}
-            onSelectRecord={(item) => {
-              setEditing(item);
-              setModalOpen(true);
-            }}
-          />
-        ) : filtered.length === 0 ? (
-          <div className="text-center py-20 space-y-3">
-            <p className="text-sm text-[#6e6e73] dark:text-[#98989d]">还没有记录</p>
-            <button
-              type="button"
-              onClick={() => {
-                setEditing(null);
-                setModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[44px] rounded-full bg-[#0071e3] dark:bg-[#0a84ff] text-white px-5 text-sm font-medium"
-            >
-              <Plus className="w-4 h-4" />
-              记下第一笔
-            </button>
-          </div>
-        ) : viewMode === 'tier' ? (
-          <TierBoard
-            records={filtered}
-            onChangeTier={handleChangeTier}
-            onSelectRecord={(item) => {
-              setEditing(item);
-              setModalOpen(true);
-            }}
-          />
-        ) : (
-          <div className="space-y-6">
-            {grouped.map(([month, items]) => (
-              <section key={month} className="space-y-2.5">
-                <h2 className="text-xs font-semibold tracking-wider text-[#6e6e73] dark:text-[#98989d] px-1">
-                  {month}
-                </h2>
-                <div className="space-y-2">
-                  {items.map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => {
-                        setEditing(item);
-                        setModalOpen(true);
-                      }}
-                      className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white dark:bg-[#1c1c1e] border border-black/6 dark:border-white/10 hover:border-black/15 dark:hover:border-white/20 cursor-pointer transition"
-                    >
-                      <Cover
-                        title={item.title}
-                        coverUrl={item.cover_url}
-                        className={item.type === 'music' ? 'w-14 h-14' : 'w-12 h-16'}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h3 className="font-medium text-[15px] leading-snug truncate max-w-full">
-                            {item.title}
-                          </h3>
-                          {item.tier && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold leading-none ${TIER_META[item.tier].pillClass}`}
-                            >
-                              {item.tier}
-                            </span>
-                          )}
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_META[item.status].badgeClass}`}
-                          >
-                            {getStatusLabel(item.type, item.status)}
-                          </span>
-                        </div>
-
-                        {item.notes && (
-                          <p className="mt-1 text-[13px] text-[#6e6e73] dark:text-[#aeaeb2] line-clamp-2">
-                            {item.notes}
-                          </p>
-                        )}
-
-                        <div className="mt-1.5 flex items-center gap-2 text-xs text-[#6e6e73] dark:text-[#98989d]">
-                          <span>{getTypeLabel(item.type, customTypes)}</span>
-                          {item.completed_at && <span>· {item.completed_at}</span>}
-                          {item.tags?.slice(0, 3).map((tag) => (
-                            <span key={tag}>#{tag}</span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShareTarget({
-                            type: 'item',
-                            id: item.id,
-                            label: item.title,
-                          });
-                        }}
-                        aria-label={`分享 ${item.title}`}
-                        className="w-10 h-10 -mr-1.5 -mt-1 rounded-full flex items-center justify-center text-[#6e6e73] dark:text-[#98989d] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-                      >
-                        <Share2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
           </div>
         )}
-      </main>
 
-      <button
-        type="button"
-        onClick={() => {
-          setEditing(null);
-          setModalOpen(true);
-        }}
-        aria-label="新增记录"
-        className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-40 w-14 h-14 rounded-full bg-[#0071e3] dark:bg-[#0a84ff] text-white shadow-lg shadow-[#0071e3]/30 flex items-center justify-center hover:scale-105 active:scale-95 transition"
-      >
-        <Plus className="w-6 h-6" />
-      </button>
+        {/* 点击海报展开的沉浸详情浮层 */}
+        {inspectItem && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setInspectItem(null);
+            }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm"
+          >
+            <div className="w-full max-w-md bg-[#F7F6F2] dark:bg-[#111113] px-6 pt-6 pb-10 space-y-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[11px] tracking-[0.16em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                    {[
+                      inspectItem.completed_at?.slice(0, 4),
+                      getTypeLabel(inspectItem.type, customTypes),
+                      getStatusLabel(inspectItem.type, inspectItem.status),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                  <h3 className="mt-1 text-2xl font-bold tracking-[-0.03em]">
+                    {inspectItem.title}
+                  </h3>
+                </div>
+                {inspectItem.tier && (
+                  <span className="text-3xl font-black tracking-tighter text-[#002FA7] dark:text-[#4C7DFF]">
+                    {inspectItem.tier}
+                  </span>
+                )}
+              </div>
+
+              {inspectItem.notes && (
+                <p className="text-[15px] leading-relaxed text-[#3A3A38] dark:text-[#C8C7C2] whitespace-pre-wrap">
+                  {inspectItem.notes}
+                </p>
+              )}
+
+              {inspectItem.tags && inspectItem.tags.length > 0 && (
+                <div className="flex flex-wrap gap-2 text-xs text-[#767570] dark:text-[#8E8D88]">
+                  {inspectItem.tags.map((t) => (
+                    <span key={t}>#{t}</span>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = inspectItem;
+                    setInspectItem(null);
+                    setEditing(target);
+                    setModalOpen(true);
+                  }}
+                  className="py-3 bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#0B0B0C] text-xs tracking-[0.16em] uppercase font-medium"
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = inspectItem;
+                    setInspectItem(null);
+                    setShareTarget({
+                      type: 'item',
+                      id: target.id,
+                      label: target.title,
+                    });
+                  }}
+                  className="py-3 border border-[#111111]/15 dark:border-white/15 text-xs tracking-[0.16em] uppercase"
+                >
+                  分享
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectItem(null)}
+                  className="py-3 border border-[#111111]/15 dark:border-white/15 text-xs tracking-[0.16em] uppercase text-[#767570]"
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       <RecordModal
         open={modalOpen}
