@@ -35,9 +35,11 @@ function buildFibonacciSphere(items: TimelineRecord[]): SpherePoint[] {
 
 function PhotoSphere({
   photos,
+  paused,
   onSelect,
 }: {
   photos: TimelineRecord[];
+  paused: boolean;
   onSelect: (record: TimelineRecord) => void;
 }) {
   const [rot, setRot] = useState({ rx: -0.18, ry: 0 });
@@ -51,6 +53,7 @@ function PhotoSphere({
   }>({ active: false, moved: false, lastX: 0, lastY: 0, vx: 0.004, vy: 0 });
 
   useEffect(() => {
+    if (paused) return;
     let raf = 0;
     const tick = () => {
       const d = dragRef.current;
@@ -66,7 +69,7 @@ function PhotoSphere({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [paused]);
 
   const points = buildFibonacciSphere(photos);
   const radius = 148;
@@ -126,7 +129,7 @@ function PhotoSphere({
       onPointerCancel={() => {
         dragRef.current.active = false;
       }}
-      className="relative w-full h-[460px] flex items-center justify-center overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing"
+      className="relative isolate z-0 w-full h-[460px] flex items-center justify-center overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing"
     >
       {projected.map(({ item, screenX, screenY, scale, z }) => {
         const opacity = Math.max(0.22, Math.min(1, (z + 1.35) / 2.1));
@@ -213,7 +216,11 @@ export function PhotoWall({ records, onEdit, onShare }: PhotoWallProps) {
       </div>
 
       {layout === 'sphere' ? (
-        <PhotoSphere photos={photos} onSelect={setLightbox} />
+        <PhotoSphere
+          photos={photos}
+          paused={Boolean(lightbox)}
+          onSelect={setLightbox}
+        />
       ) : (
         <div className="pt-4 columns-2 gap-3 space-y-3">
           {photos.map((item) => (
@@ -240,7 +247,7 @@ export function PhotoWall({ records, onEdit, onShare }: PhotoWallProps) {
           onClick={(e) => {
             if (e.target === e.currentTarget) setLightbox(null);
           }}
-          className="fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col justify-between p-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+          className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex flex-col justify-between p-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
         >
           <div className="flex items-center justify-between text-white/80">
             <span className="text-[11px] tracking-[0.2em] uppercase">
