@@ -38,7 +38,12 @@ function getGalleryAspect(type: string, isLead: boolean): string {
 function formatShortMonthDay(dateStr: string | null): string {
   if (!dateStr) return '';
   const parts = dateStr.slice(0, 10).split('-');
-  if (parts.length === 3) return `${parts[1]}.${parts[2]}`;
+  if (parts.length === 3) {
+    const curYear = String(new Date().getFullYear());
+    return parts[0] === curYear
+      ? `${parts[1]}.${parts[2]}`
+      : `${parts[0]}.${parts[1]}.${parts[2]}`;
+  }
   return dateStr.slice(0, 10);
 }
 
@@ -691,13 +696,13 @@ export function MemoLineApp() {
                                   )}
                                   {!gamePlatform && !gameHours && !gameAllAch && (
                                     <span className="uppercase tracking-[0.14em]">
-                                      {catLabel} · {group.year}
+                                      {catLabel} · {photoDate || group.year}
                                     </span>
                                   )}
                                 </div>
                               </div>
                             ) : isMedia ? (
-                              /* 影视/书籍类：大字号标题 + 影视 · A级 · 2026 */
+                              /* 影视/书籍类：大字号标题 + 影视 · A级 · 12.08 */
                               <div className="mt-3.5 space-y-1">
                                 <h2
                                   className={`font-bold tracking-[-0.03em] leading-[1.15] ${
@@ -710,7 +715,7 @@ export function MemoLineApp() {
                                   {[
                                     catLabel,
                                     item.tier ? `${item.tier}级` : null,
-                                    group.year,
+                                    photoDate || group.year,
                                   ]
                                     .filter(Boolean)
                                     .join(' · ')}
@@ -730,7 +735,7 @@ export function MemoLineApp() {
                                   {[
                                     catLabel,
                                     item.tier ? `${item.tier}级` : null,
-                                    group.year,
+                                    photoDate || group.year,
                                   ]
                                     .filter(Boolean)
                                     .join(' · ')}
