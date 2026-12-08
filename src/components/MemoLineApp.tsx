@@ -99,6 +99,9 @@ export function MemoLineApp() {
     const q = keyword.trim().toLowerCase();
     return records.filter((r) => {
       if (viewMode === 'tier' && cycleTypeKeys.has(r.type)) return false;
+      if (viewMode === 'gallery' && typeFilter === 'all' && cycleTypeKeys.has(r.type)) {
+        return false;
+      }
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
       if (q) {
         const hay = `${r.title} ${r.notes ?? ''} ${(r.tags ?? []).join(' ')}`.toLowerCase();
@@ -515,6 +518,9 @@ export function MemoLineApp() {
                           type="button"
                           onClick={() => {
                             setTypeFilter(key);
+                            if (ct.is_cycle) {
+                              setViewMode('stats');
+                            }
                             setDrawerOpen(false);
                           }}
                           className={`px-3 py-1.5 text-xs border transition-colors ${
