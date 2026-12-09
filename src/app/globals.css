@@ -50,3 +50,17 @@
 .animate-marquee-right {
   animation: marquee-right 38s linear infinite;
 }
+
+@keyframes shrink-sweep {
+  0% {
+    transform: translateX(0) rotate(24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(340%) rotate(24deg);
+    opacity: 0;
+  }
+}

@@ -15,7 +15,7 @@ function PostcardMark({ ownerName }: { ownerName?: string }) {
   const archiveLabel = ownerName?.trim();
   return (
     <footer className="relative z-10 flex items-center justify-between pt-3">
-      <span className="text-[9px] tracking-[0.22em] uppercase text-[#9A9891] dark:text-[#6E6D68] truncate max-w-[58%]">
+      <span className="text-[9px] tracking-[0.22em] uppercase text-[#6B6963] dark:text-[#6E6D68] truncate max-w-[58%]">
         {archiveLabel || 'ARCHIVE'}
       </span>
       <Link
@@ -59,7 +59,7 @@ export function SharedPostcard({
           ) : null}
           <div className="mt-4 px-1 space-y-1">
             {fullDate && (
-              <p className="font-serif text-[12px] tracking-[0.08em] text-[#8E8D88] dark:text-[#A1A09A] tabular-nums">
+              <p className="font-serif text-[12px] tracking-[0.08em] text-[#6B6963] dark:text-[#A1A09A] tabular-nums">
                 {fullDate}
               </p>
             )}
@@ -165,7 +165,7 @@ export function SharedPostcard({
     return (
       <article className="relative w-full max-w-[380px] rounded-lg bg-[#F7F6F2] dark:bg-[#121214] shadow-2xl overflow-hidden px-7 pt-7 pb-5 flex flex-col justify-between gap-7">
         <div className="flex flex-col items-center text-center">
-          <p className="text-[9px] tracking-[0.26em] uppercase text-[#8E8D88]">
+          <p className="text-[9px] tracking-[0.26em] uppercase text-[#6B6963]">
             EX LIBRIS{year ? ` · ${year}` : ''}
           </p>
 
@@ -246,7 +246,7 @@ export function SharedPostcard({
               {item.title}
             </h1>
             {(creator || year) && (
-              <p className="text-[10px] tracking-[0.18em] uppercase text-[#767570] dark:text-[#8E8D88]">
+              <p className="text-[10px] tracking-[0.18em] uppercase text-[#767570] dark:text-[#6B6963]">
                 {[creator, year].filter(Boolean).join(' · ')}
               </p>
             )}
@@ -269,7 +269,7 @@ export function SharedPostcard({
     return (
       <article className="relative w-full max-w-[400px] min-h-[340px] rounded-lg bg-[#F7F6F2] dark:bg-[#121214] shadow-2xl px-7 pt-7 pb-5 flex flex-col justify-between gap-7">
         <div className="space-y-4">
-          <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88] tabular-nums">
+          <p className="text-[10px] tracking-[0.22em] uppercase text-[#6B6963] tabular-nums">
             {[typeLabel, fullDate || year].filter(Boolean).join(' · ')}
           </p>
           <h1 className="font-serif text-[28px] leading-[1.25] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF]">
@@ -347,7 +347,7 @@ export function SharedPostcard({
             {item.title}
           </h1>
           {(creator || year) && (
-            <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+            <p className="text-[10px] tracking-[0.18em] uppercase text-[#6B6963]">
               {[creator, year].filter(Boolean).join(' · ')}
             </p>
           )}

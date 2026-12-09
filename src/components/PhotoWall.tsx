@@ -467,33 +467,74 @@ function Bookshelf({
         {String(items.length).padStart(2, '0')} BOOKSHELF
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-x-3.5 md:gap-x-5 gap-y-8 items-end px-1">
-        {items.map((entry) => (
-          <div
-            key={entry.archive.id}
-            className="pb-2.5 border-b border-[#E6E3DA] dark:border-white/[0.08] shadow-[0_6px_12px_-6px_rgba(0,0,0,0.14)]"
-          >
-            <button
-              type="button"
-              onClick={() => onSelect(entry)}
-              aria-label={entry.archive.title}
-              className="group relative block w-full aspect-[2/3] overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 active:-translate-y-1 hover:shadow-md active:shadow-md motion-reduce:transition-none focus:outline-none"
+        {items.map((entry) => {
+          const isUnopened = entry.raw?.status === 'planned';
+          const isSealed =
+            isUnopened || entry.raw?.status === 'completed';
+          const tier = entry.raw?.tier;
+          const isTopTier = tier === 'S' || tier === 'A';
+          return (
+            <div
+              key={entry.archive.id}
+              className="pb-2.5 border-b border-[#E6E3DA] dark:border-white/[0.08]"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={entry.archive.coverUrl}
-                alt={entry.archive.title}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-              {/* 极微弱书脊压痕 */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/20 to-transparent"
-              />
-            </button>
-          </div>
-        ))}
+              <button
+                type="button"
+                onClick={() => onSelect(entry)}
+                aria-label={entry.archive.title}
+                className="group relative block w-full aspect-[2/3] overflow-hidden rounded-[2px] bg-[#E9E7E1] dark:bg-[#171719] shadow-[0_4px_12px_rgba(0,0,0,0.08)] transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none focus:outline-none"
+              >
+                {/* 100% 原始清晰书封 */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={entry.archive.coverUrl}
+                  alt={entry.archive.title}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+
+                {/* 左侧极淡书脊立体感（纸质书架基础质感） */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-3 bg-gradient-to-r from-black/15 to-transparent"
+                />
+
+                {/* “想读”（新书）与“读完”（典藏入袋）带极窄斜向塑封高光；在读/重读为纯纸面 */}
+                {isSealed && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-1/4 left-[12%] w-[16%] h-[150%] rotate-[24deg] bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-150 ease-out group-active:translate-x-2 motion-reduce:transition-none"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[2px] border-t border-l border-white/50"
+                    />
+                    {isUnopened && (
+                      <span
+                        aria-label="未拆封"
+                        className="pointer-events-none absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-[2px] bg-white/85 text-[#111111] text-[8px] font-semibold tracking-[0.08em] leading-none shadow-xs"
+                      >
+                        NEW
+                      </span>
+                    )}
+                  </>
+                )}
+
+                {/* 极简锐利纯黑 S/A 角标 */}
+                {isTopTier && (
+                  <span
+                    aria-label={`${tier}级`}
+                    className="pointer-events-none absolute top-1.5 left-1.5 bg-black text-white text-[10px] font-semibold leading-none px-1.5 py-0.5 rounded-sm"
+                  >
+                    {tier}
+                  </span>
+                )}
+              </button>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

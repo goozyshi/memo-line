@@ -352,7 +352,7 @@ export function StatsView({
         <section className="flex items-center justify-between gap-6 pb-8 border-b border-black/[0.06] dark:border-white/[0.08]">
           <div className="space-y-4 min-w-0">
             <div className="space-y-2">
-              <p className="text-[10px] tracking-[0.24em] uppercase text-[#8E8D88]">
+              <p className="text-[10px] tracking-[0.24em] uppercase text-[#6B6963]">
                 NEXT PREDICTION
               </p>
               {cycleStats.nextDateLabel ? (
@@ -379,7 +379,7 @@ export function StatsView({
             {/* 杂志 Metadata：衬线体平均周期 */}
             <div className="flex items-center gap-6 pt-1">
               <div className="space-y-0.5">
-                <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                <p className="text-[10px] tracking-[0.18em] uppercase text-[#6B6963]">
                   平均周期
                 </p>
                 <p className="font-serif text-xl tracking-[-0.01em] tabular-nums text-[#111111] dark:text-[#F4F3EF]">
@@ -388,7 +388,7 @@ export function StatsView({
               </div>
               {currentCycleDay !== null && (
                 <div className="space-y-0.5 pl-6 border-l border-black/[0.08] dark:border-white/[0.1]">
-                  <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                  <p className="text-[10px] tracking-[0.18em] uppercase text-[#6B6963]">
                     当前进度
                   </p>
                   <p className="font-serif text-xl tracking-[-0.01em] tabular-nums text-[#111111] dark:text-[#F4F3EF]">
@@ -437,7 +437,7 @@ export function StatsView({
                 {currentCycleDay !== null ? `第 ${currentCycleDay} 天` : '—'}
               </span>
               {cycleStats.avgDays && currentCycleDay !== null && (
-                <span className="mt-1 text-[10px] tracking-[0.06em] tabular-nums text-[#8E8D88]">
+                <span className="mt-1 text-[10px] tracking-[0.06em] tabular-nums text-[#6B6963]">
                   {currentCycleDay}/{cycleStats.avgDays}
                 </span>
               )}
@@ -448,7 +448,7 @@ export function StatsView({
         {/* 项链式渐变时间轴（CYCLE TIMELINE） */}
         {cycleStats.recentTimeline.length > 0 && (
           <section className="space-y-5">
-            <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+            <p className="text-[10px] tracking-[0.22em] uppercase text-[#6B6963]">
               CYCLE TIMELINE
             </p>
             <div ref={scrollRef} className="overflow-x-auto no-scrollbar py-3">
@@ -465,7 +465,7 @@ export function StatsView({
                       <div className="relative flex items-center justify-center w-24 h-3.5 mx-1">
                         <div className="w-full h-[2px] rounded-full bg-gradient-to-r from-[#C26A77]/45 via-[#C26A77]/18 to-[#C26A77]/45 dark:from-[#D48490]/45 dark:via-[#D48490]/18 dark:to-[#D48490]/45" />
                         {node.gapToNext ? (
-                          <span className="absolute px-2 bg-[#F7F6F2] dark:bg-[#0B0B0C] text-[10px] tracking-[0.04em] tabular-nums text-[#8E8D88]">
+                          <span className="absolute px-2 bg-[#F7F6F2] dark:bg-[#0B0B0C] text-[10px] tracking-[0.04em] tabular-nums text-[#6B6963]">
                             {node.gapToNext}天
                           </span>
                         ) : null}
@@ -480,7 +480,7 @@ export function StatsView({
 
         {/* 温润卡纸感历史记录（RECENT RECORDS） */}
         <section className="space-y-4">
-          <p className="text-[10px] tracking-[0.22em] uppercase text-[#8E8D88]">
+          <p className="text-[10px] tracking-[0.22em] uppercase text-[#6B6963]">
             RECENT RECORDS
           </p>
           {cycleStats.descRecords.length === 0 ? (
@@ -517,7 +517,7 @@ export function StatsView({
                       <p className="font-serif text-[18px] leading-snug tracking-[-0.01em] tabular-nums text-[#111111] dark:text-[#F4F3EF]">
                         {shortDate || '—'}
                       </p>
-                      <p className="text-[11px] text-[#8E8D88] truncate">
+                      <p className="text-[11px] text-[#6B6963] truncate">
                         {item.notes || gapLabel}
                       </p>
                     </div>

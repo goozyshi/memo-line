@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { deletePhotoFromStorage, resolveSignedUrls, toCanonicalStorageUrl } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
 import { Cover } from './Cover';
+import { BookShrinkWrapCover } from './BookShrinkWrapCover';
 import { CustomTypeModal } from './CustomTypeModal';
 import { FriendsModal } from './FriendsModal';
 import { PhotoWall } from './PhotoWall';
@@ -546,7 +547,7 @@ export function MemoLineApp() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0B0B0C] text-xs tracking-[0.2em] uppercase text-[#767570]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0B0B0C] text-xs tracking-[0.2em] uppercase text-[#6B6963]">
         Loading
       </div>
     );
@@ -864,7 +865,7 @@ export function MemoLineApp() {
             </div>
           )}
           {loading && records.length === 0 ? (
-            <p className="text-center text-xs tracking-[0.2em] uppercase text-[#767570] py-24">
+            <p className="text-center text-xs tracking-[0.2em] uppercase text-[#6B6963] py-24">
               Loading
             </p>
           ) : viewMode === 'stats' ? (
@@ -895,10 +896,10 @@ export function MemoLineApp() {
             />
           ) : filtered.length === 0 ? (
             <div className="py-28 text-center space-y-4">
-              <p className="text-xs tracking-[0.22em] uppercase text-[#767570]">
+              <p className="text-xs tracking-[0.22em] uppercase text-[#6B6963]">
                 Empty Archive
               </p>
-              <p className="text-sm text-[#767570] dark:text-[#8E8D88]">
+              <p className="text-sm text-[#6B6963] dark:text-[#8E8D88]">
                 点击下方 + 收藏第一件作品
               </p>
             </div>
@@ -910,7 +911,7 @@ export function MemoLineApp() {
                     <span className="font-serif text-2xl tracking-tight">
                       {group.year}.{group.month}
                     </span>
-                    <span className="text-[11px] tabular-nums text-[#767570] dark:text-[#8E8D88]">
+                    <span className="text-[11px] tabular-nums text-[#6B6963] dark:text-[#8E8D88]">
                       {String(group.items.length).padStart(2, '0')}
                     </span>
                   </div>
@@ -930,12 +931,12 @@ export function MemoLineApp() {
                             {item.title}
                           </div>
                           {item.notes && (
-                            <p className="mt-1 text-xs text-[#767570] dark:text-[#8E8D88] line-clamp-2">
+                            <p className="mt-1 text-xs text-[#6B6963] dark:text-[#8E8D88] line-clamp-2">
                               {item.notes}
                             </p>
                           )}
                         </div>
-                        <span className="text-xs tabular-nums text-[#767570] dark:text-[#8E8D88] shrink-0">
+                        <span className="text-xs tabular-nums text-[#6B6963] dark:text-[#8E8D88] shrink-0">
                           {item.completed_at ?? ''}
                         </span>
                       </button>
@@ -1121,7 +1122,7 @@ export function MemoLineApp() {
                                 >
                                   {photoNote || photoDate || item.title}
                                 </h2>
-                                <p className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88]/80 dark:text-[#767570]">
+                                <p className="text-[10px] tracking-[0.14em] uppercase text-[#8E8D88]/80 dark:text-[#6B6963]">
                                   {photoNote && photoDate
                                     ? `${photoDate} · ${catLabel}`
                                     : `${group.year} · ${catLabel}`}
@@ -1201,14 +1202,14 @@ export function MemoLineApp() {
             <div className="w-full max-w-xs h-full bg-[#F7F6F2] dark:bg-[#121214] p-6 flex flex-col justify-between overflow-y-auto">
               <div className="space-y-7">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs tracking-[0.2em] uppercase text-[#767570]">
+                  <span className="text-xs tracking-[0.2em] uppercase text-[#6B6963]">
                     Curate
                   </span>
                   <button
                     type="button"
                     onClick={() => setDrawerOpen(false)}
                     aria-label="关闭菜单"
-                    className="w-11 h-11 -mr-2.5 flex items-center justify-center text-[#767570] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
+                    className="w-11 h-11 -mr-2.5 flex items-center justify-center text-[#6B6963] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
                   >
                     <X className="w-5 h-5 stroke-[1.5]" />
                   </button>
@@ -1217,7 +1218,7 @@ export function MemoLineApp() {
                 {/* 昵称 / 馆名设置 */}
                 {!visitingFriend && (
                   <div className="space-y-1.5">
-                    <div className="text-[11px] tracking-[0.16em] uppercase text-[#767570]">
+                    <div className="text-[11px] tracking-[0.16em] uppercase text-[#6B6963]">
                       昵称 / 馆名
                     </div>
                     <input
@@ -1444,7 +1445,7 @@ export function MemoLineApp() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-[#767570] hover:text-[#111111] dark:hover:text-white"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-[#6B6963] hover:text-[#111111] dark:hover:text-white"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   退出登录
@@ -1470,7 +1471,7 @@ export function MemoLineApp() {
                   type="button"
                   onClick={() => setInspectItem(null)}
                   aria-label="关闭"
-                  className="w-8 h-8 flex items-center justify-center text-[#767570] hover:text-[#111111] dark:hover:text-white transition-colors"
+                  className="w-8 h-8 flex items-center justify-center text-[#6B6963] hover:text-[#111111] dark:hover:text-white transition-colors"
                 >
                   <X className="w-4 h-4 stroke-[1.5]" />
                 </button>
@@ -1555,8 +1556,25 @@ export function MemoLineApp() {
                       )}
                     </div>
                   </div>
+                ) : inspectItem.type === 'book' ? (
+                  <BookShrinkWrapCover
+                    key={inspectItem.id}
+                    title={inspectItem.title}
+                    coverUrl={inspectItem.cover_url}
+                    categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
+                    isSealed={
+                      inspectItem.status === 'planned' ||
+                      inspectItem.status === 'completed'
+                    }
+                    showNewBadge={inspectItem.status === 'planned'}
+                    onUnwrap={
+                      !visitingFriend
+                        ? () => handleChangeStatus(inspectItem.id, 'in_progress')
+                        : undefined
+                    }
+                  />
                 ) : (
-                  <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
+                  <div className="relative overflow-hidden shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
                     <Cover
                       title={inspectItem.title}
                       coverUrl={inspectItem.cover_url}
@@ -1574,7 +1592,7 @@ export function MemoLineApp() {
                 <h3 className="font-serif text-[28px] leading-[1.15] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF]">
                   {inspectItem.title}
                 </h3>
-                <p className="text-[10px] tracking-[0.22em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                <p className="text-[10px] tracking-[0.22em] uppercase text-[#6B6963] dark:text-[#8E8D88]">
                   {[
                     inspectItem.tier ? `TIER ${inspectItem.tier}` : null,
                     inspectItem.completed_at?.slice(0, 4),
@@ -1747,7 +1765,7 @@ export function MemoLineApp() {
                 type="button"
                 onClick={() => setTrackPickerOpen(false)}
                 aria-label="关闭"
-                className="w-8 h-8 flex items-center justify-center text-[#767570]"
+                className="w-8 h-8 flex items-center justify-center text-[#6B6963]"
               >
                 <X className="w-4 h-4 stroke-[1.5]" />
               </button>
@@ -1814,7 +1832,7 @@ export function MemoLineApp() {
                       setModalDefaultType(`custom:${ct.id}`);
                       setModalOpen(true);
                     }}
-                    className="px-2.5 py-1 text-[11px] border border-black/10 dark:border-white/15 text-[#767570] hover:text-[#111111] dark:hover:text-white"
+                    className="px-2.5 py-1 text-[11px] border border-black/10 dark:border-white/15 text-[#6B6963] hover:text-[#111111] dark:hover:text-white"
                   >
                     {ct.name}
                   </button>
@@ -1908,7 +1926,7 @@ export function MemoLineApp() {
                 type="button"
                 onClick={() => setQuickCycleOpen(false)}
                 aria-label="关闭"
-                className="w-8 h-8 flex items-center justify-center text-[#767570]"
+                className="w-8 h-8 flex items-center justify-center text-[#6B6963]"
               >
                 <X className="w-4 h-4 stroke-[1.5]" />
               </button>
