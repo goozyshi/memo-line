@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { createClient, resolveSharedSignedUrls } from '@/lib/supabase/server';
 import { Cover } from '@/components/Cover';
-import { SharedVinylStage } from '@/components/SharedVinylStage';
+import { SharedPostcard } from '@/components/SharedPostcard';
 import {
   RECORD_TYPE_LABEL,
   TIER_LIST,
@@ -153,93 +153,13 @@ async function SharedContent({
 
   if (payload.target_type === 'item' && payload.item) {
     const [item] = await resolveSharedSignedUrls([payload.item]);
-    const year = item.completed_at?.slice(0, 4);
-    const typeLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
-    const statusLabel = getStatusLabel(item.type, item.status as RecordStatus);
-    const metaLine = [year, typeLabel, statusLabel].filter(Boolean).join(' · ');
 
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#ECEAE4] dark:bg-[#080809] px-5 py-10">
-        {/* 4:5 艺术展明信片 */}
-        <article className="relative w-full max-w-[380px] aspect-[4/5] bg-[#F7F6F2] dark:bg-[#121214] shadow-[0_24px_60px_rgba(0,0,0,0.12)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden">
-          {/* 上半部分：氛围虚化底 + 完整原比例悬浮海报（零裁切） */}
-          <div className="relative h-[60%] w-full overflow-hidden bg-[#141416] flex items-center justify-center p-5">
-            {item.cover_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={item.cover_url}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-45"
-              />
-            )}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/10 to-black/20"
-            />
-            {item.type === 'music' ? (
-              <SharedVinylStage
-                title={item.title}
-                coverUrl={item.cover_url}
-                categoryLabel={typeLabel}
-                creator={item.metadata?.creators?.[0]}
-                externalId={item.metadata?.external_id}
-              />
-            ) : (
-              <div className="relative z-10 h-full flex items-center justify-center">
-                <Cover
-                  title={item.title}
-                  coverUrl={item.cover_url}
-                  recordType={item.type}
-                  categoryLabel={typeLabel}
-                  gallery
-                  className="h-full aspect-[2/3] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 下半部分：杂志级留白排版 */}
-          <div className="relative flex-1 px-7 py-6 flex flex-col justify-between overflow-hidden">
-            {/* 巨大细体半透明评级水印（避开底部落款线） */}
-            {item.tier && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none select-none absolute right-3 top-2 font-serif font-light text-[96px] leading-none text-black/[0.045] dark:text-white/[0.06]"
-              >
-                {item.tier}
-              </span>
-            )}
-
-            <div className="relative z-10 space-y-2">
-              <p className="text-[10px] tracking-[0.2em] uppercase text-[#767570] dark:text-[#8E8D88]">
-                {metaLine}
-              </p>
-              <h1 className="font-serif text-[28px] leading-[1.15] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF] line-clamp-2">
-                {item.title}
-              </h1>
-              {item.notes && (
-                <p className="pt-1.5 text-[13px] leading-relaxed text-[#4A4945] dark:text-[#B5B4AE] line-clamp-3">
-                  {item.notes}
-                </p>
-              )}
-            </div>
-
-            <footer className="relative z-10 flex items-center justify-between pt-4">
-              <span className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
-                {item.tier ? `TIER ${item.tier}` : ''}
-              </span>
-              <Link
-                href="/"
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#111111]/65 dark:text-white/65 hover:text-[#111111] dark:hover:text-white transition-colors"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#4C7DFF]" />
-                memo-line
-              </Link>
-            </footer>
-          </div>
-        </article>
+        <SharedPostcard
+          item={item}
+          ownerName={payload.collection?.name}
+        />
       </div>
     );
   }
