@@ -967,7 +967,7 @@ export function MemoLineApp() {
                       {String(memoryCapsule.items.length).padStart(2, '0')}
                     </span>
                   </div>
-                  <div className="flex gap-4 overflow-x-auto no-scrollbar pb-0.5">
+                  <div className="flex gap-4 overflow-x-auto no-scrollbar pb-0.5 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible">
                     {memoryCapsule.items.map((item) => {
                       const catLabel = getTypeLabel(item.type, customTypes);
                       const yearsAgo =
@@ -984,7 +984,7 @@ export function MemoLineApp() {
                           key={item.id}
                           type="button"
                           onClick={() => setInspectItem(item)}
-                          className="shrink-0 w-44 py-1 pr-2 flex items-center gap-3 text-left group transition-opacity hover:opacity-80 active:opacity-65"
+                          className="shrink-0 w-44 md:w-auto py-1 pr-2 md:pr-0 flex items-center gap-3 text-left group transition-opacity hover:opacity-80 active:opacity-65"
                         >
                           <Cover
                             title={item.title}
