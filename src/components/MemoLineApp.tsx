@@ -581,16 +581,11 @@ export function MemoLineApp() {
                     )}
                   </button>
                   {filterMenuOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-40"
-                        onClick={() => setFilterMenuOpen(false)}
-                      />
-                      <div
-                        role="menu"
-                        aria-label="选择分类"
-                        className="absolute right-0 mt-1.5 z-50 w-44 py-2 rounded-xl bg-[#FAF9F5]/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl shadow-[0_18px_44px_rgba(0,0,0,0.12)]"
-                      >
+                    <div
+                      role="menu"
+                      aria-label="选择分类"
+                      className="absolute right-0 mt-1.5 z-50 w-44 py-2 rounded-xl bg-[#FAF9F5]/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl shadow-[0_18px_44px_rgba(0,0,0,0.12)]"
+                    >
                         {(
                           [
                             { id: 'all', label: '全部藏品' },
@@ -636,7 +631,6 @@ export function MemoLineApp() {
                           );
                         })}
                       </div>
-                    </>
                   )}
                 </div>
               )}
@@ -688,6 +682,14 @@ export function MemoLineApp() {
             </div>
           )}
         </header>
+
+        {filterMenuOpen && (
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 z-20"
+            onClick={() => setFilterMenuOpen(false)}
+          />
+        )}
 
         {/* 视图切换 Tab：时间线 / 照片 / 节奏榜 / 回顾（周期页隐藏） */}
         {!cycleTypeKeys.has(typeFilter) && (
