@@ -871,14 +871,14 @@ export function MemoLineApp() {
               ))}
             </div>
           ) : (
-            <div className="space-y-20 pt-4">
+            <div className="pt-2">
               {/* 动态回忆胶囊：一年前的今天 / 旧藏重温 */}
               {memoryCapsule.items.length > 0 && (
                 <section
                   aria-label={
                     memoryCapsule.mode === 'on_this_day' ? '一年前的今天' : '旧藏重温'
                   }
-                  className="rounded-md bg-[#F2F1EC] dark:bg-white/[0.04] px-4 py-4 space-y-3.5"
+                  className="mb-10 rounded-md bg-[#F2F1EC] dark:bg-white/[0.04] px-4 py-4 space-y-3.5"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -939,6 +939,7 @@ export function MemoLineApp() {
                 </section>
               )}
 
+              <div className="space-y-20">
               {groupedByMonth.map(([key, group]) => {
                 const ordered = group.items;
 
@@ -1080,6 +1081,7 @@ export function MemoLineApp() {
                   </section>
                 );
               })}
+              </div>
             </div>
           )}
         </main>
