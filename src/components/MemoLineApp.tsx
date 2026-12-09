@@ -1391,8 +1391,8 @@ export function MemoLineApp() {
             }}
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] px-7 pt-5 pb-[calc(2.25rem+env(safe-area-inset-bottom))] shadow-2xl">
-              <div className="flex items-center justify-between">
+            <div className="relative w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] shadow-2xl">
+              <div className="shrink-0 flex items-center justify-between px-7 pt-4 pb-2">
                 <div className="w-8" />
                 <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />
                 <button
@@ -1405,8 +1405,9 @@ export function MemoLineApp() {
                 </button>
               </div>
 
+              <div className="overflow-y-auto overscroll-contain px-7 pt-3 pb-[calc(2.25rem+env(safe-area-inset-bottom))]">
               {/* 居中巨幅封面（摄影原比例直出，零裁切） */}
-              <div className="mt-5 flex justify-center">
+              <div className="flex justify-center">
                 {inspectItem.type === 'photo' && inspectItem.cover_url ? (
                   <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] overflow-hidden bg-[#E9E7E1] dark:bg-[#171719]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1577,6 +1578,7 @@ export function MemoLineApp() {
                   </svg>
                   Share
                 </button>
+              </div>
               </div>
             </div>
           </div>
