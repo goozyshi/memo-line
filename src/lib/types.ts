@@ -24,6 +24,7 @@ export interface RecordMetadata {
   external_id?: string;
   original_title?: string;
   release_year?: number;
+  release_date?: string;
   creators?: string[];
   genres?: string[];
   platform?: string;
@@ -80,6 +81,7 @@ export interface SearchCandidate {
   subtitle?: string;
   media_kind?: RecordMetadata['media_kind'];
   release_year?: number;
+  release_date?: string;
   cover_url: string | null;
   creators?: string[];
 }

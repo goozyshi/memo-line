@@ -138,8 +138,7 @@ export function TierBoard({
                           setDraggingId(null);
                           setOverBucket(null);
                         }}
-                        onClick={() => setQuickPickId(isPicked ? null : item.id)}
-                        onDoubleClick={() => onSelectRecord(item)}
+                        onClick={() => onSelectRecord(item)}
                         className={`group block w-full text-left focus:outline-none transition ${
                           draggingId === item.id ? 'opacity-35 scale-95' : ''
                         }`}
@@ -157,38 +156,6 @@ export function TierBoard({
                           {item.title}
                         </div>
                       </button>
-
-                      {isPicked && (
-                        <div className="absolute left-0 top-2 z-30 flex items-center gap-0.5 p-1 bg-[#111111]/92 dark:bg-[#F4F3EF]/95 text-[#F7F6F2] dark:text-[#0B0B0C] backdrop-blur-md shadow-xl">
-                          {TIER_LIST.map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={async () => {
-                                setQuickPickId(null);
-                                await onChangeTier(item.id, t);
-                              }}
-                              className={`w-7 h-7 text-[11px] font-semibold transition-colors ${
-                                item.tier === t
-                                  ? 'bg-[#002FA7] text-white'
-                                  : 'hover:bg-white/15 dark:hover:bg-black/10'
-                              }`}
-                            >
-                              {t}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQuickPickId(null);
-                              onSelectRecord(item);
-                            }}
-                            className="px-2 h-7 text-[10px] tracking-[0.14em] uppercase opacity-75 hover:opacity-100"
-                          >
-                            ···
-                          </button>
-                        </div>
-                      )}
                     </div>
                   );
                 })}

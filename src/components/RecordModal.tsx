@@ -205,6 +205,9 @@ export function RecordModal({
       release_year: c.release_year,
       creators: c.creators,
     });
+    if (c.type === 'music' && c.release_date && !dateTouched) {
+      setCompletedAt(c.release_date);
+    }
     setStep('form');
   }
 

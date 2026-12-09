@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Pencil, Play, Trophy, X } from 'lucide-react';
 import type { TimelineRecord } from '@/lib/types';
 
@@ -343,6 +343,94 @@ function PhotographyWall({
 /* -------------------------------------------------------------------------- */
 /* 2. 音乐：黑胶唱片架（VINYL RECORDS）                                        */
 /* -------------------------------------------------------------------------- */
+const VINYL_LABEL_COLORS = [
+  'bg-[#B84A39]',
+  'bg-[#002FA7]',
+  'bg-[#556B2F]',
+  'bg-[#C28B2C]',
+  'bg-[#6B3A5C]',
+] as const;
+
+function VinylCard({
+  entry,
+  labelColor,
+  onSelect,
+}: {
+  entry: NormalizedEntry;
+  labelColor: string;
+  onSelect: (entry: NormalizedEntry) => void;
+}) {
+  const { archive } = entry;
+  const cardRef = useRef<HTMLButtonElement | null>(null);
+  const [inFocus, setInFocus] = useState(false);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entryInfo]) => setInFocus(entryInfo.isIntersecting),
+      { rootMargin: '-32% 0px -32% 0px', threshold: 0.15 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <button
+      ref={cardRef}
+      type="button"
+      onClick={() => onSelect(entry)}
+      className="group flex flex-col text-left focus:outline-none"
+    >
+      {/* 预留右侧 24px 滑出轨道，彻底防止穿模与屏幕边缘裁切 */}
+      <div className="w-full pr-6 overflow-hidden">
+        <div className="relative aspect-square">
+          {/* 黑胶碟片（z-0 位于封套下方，滚动入焦点或 Hover 时平滑滑出） */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 z-0 w-[92%] aspect-square rounded-full bg-[#141416] shadow-[0_6px_16px_rgba(0,0,0,0.28)] transition-transform duration-500 ease-out group-hover:translate-x-5 group-active:translate-x-5 motion-reduce:transition-none flex items-center justify-center ${
+              inFocus ? 'translate-x-5' : 'translate-x-3'
+            }`}
+            style={{
+              backgroundImage:
+                'repeating-radial-gradient(circle at center, rgba(255,255,255,0.07) 0px, rgba(255,255,255,0.07) 1px, transparent 1px, transparent 3.5px)',
+            }}
+          >
+            <div
+              className={`w-[34%] h-[34%] rounded-full ${labelColor} ring-1 ring-black/25 flex items-center justify-center shadow-inner`}
+            >
+              <div className="w-1.5 h-1.5 rounded-full bg-[#F7F6F2] dark:bg-[#141416]" />
+            </div>
+          </div>
+
+          {/* 1:1 锐利直角封套（z-10 盖在黑胶上方） */}
+          <div className="relative z-10 w-full h-full overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={archive.coverUrl}
+              alt={archive.title}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover transition-all duration-300 ease-out group-hover:brightness-95 group-active:brightness-95 motion-reduce:transition-none"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-2.5 pr-2">
+        <p className="h-9 text-xs font-bold leading-[1.45] line-clamp-2 text-[#111111] dark:text-[#F4F3EF]">
+          {archive.title}
+        </p>
+        <p className="mt-0.5 text-[10px] tracking-[0.08em] text-[#767570] dark:text-[#8E8D88] truncate">
+          {[archive.creator, archive.rating ? `${archive.rating}级` : null]
+            .filter(Boolean)
+            .join(' · ') || archive.date?.slice(0, 4) || ''}
+        </p>
+      </div>
+    </button>
+  );
+}
+
 function VinylShelf({
   items,
   onSelect,
@@ -351,61 +439,19 @@ function VinylShelf({
   onSelect: (entry: NormalizedEntry) => void;
 }) {
   return (
-    <section className="space-y-5 pb-8">
+    <section className="space-y-5 pb-40">
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(items.length).padStart(2, '0')} VINYL RECORDS
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-7">
-        {items.map((entry) => {
-          const { archive } = entry;
-          return (
-            <button
-              key={archive.id}
-              type="button"
-              onClick={() => onSelect(entry)}
-              className="group text-left focus:outline-none"
-            >
-              <div className="pr-4 overflow-hidden">
-                <div className="relative aspect-square">
-                  {/* 右侧隐藏黑胶碟片，Hover 向右滑出且严格限制在容器内 */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-[90%] aspect-square rounded-full bg-[#151517] shadow-md transition-all duration-300 ease-out translate-x-2.5 group-hover:translate-x-4 group-active:translate-x-4 motion-reduce:transition-none flex items-center justify-center"
-                    style={{
-                      backgroundImage:
-                        'repeating-radial-gradient(circle at center, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 4px)',
-                    }}
-                  >
-                    <div className="w-[32%] h-[32%] rounded-full bg-[#F7F6F2] dark:bg-[#2A2A2E] ring-2 ring-[#002FA7]/80 flex items-center justify-center">
-                      <div className="w-1.5 h-1.5 rounded-full bg-[#151517]" />
-                    </div>
-                  </div>
-
-                  {/* 1:1 锐利直角封套 */}
-                  <div className="relative z-10 w-full h-full overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={archive.coverUrl}
-                      alt={archive.title}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-all duration-300 ease-out group-hover:brightness-90 group-active:brightness-90 motion-reduce:transition-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <p className="mt-2.5 text-xs font-bold truncate text-[#111111] dark:text-[#F4F3EF]">
-                {archive.title}
-              </p>
-              <p className="mt-0.5 text-[10px] tracking-[0.08em] text-[#767570] dark:text-[#8E8D88] truncate">
-                {[archive.creator, archive.rating ? `${archive.rating}级` : null]
-                  .filter(Boolean)
-                  .join(' · ') || archive.date?.slice(0, 4) || ''}
-              </p>
-            </button>
-          );
-        })}
+      <div className="grid grid-cols-2 gap-x-5 gap-y-8">
+        {items.map((entry, idx) => (
+          <VinylCard
+            key={entry.archive.id}
+            entry={entry}
+            labelColor={VINYL_LABEL_COLORS[idx % VINYL_LABEL_COLORS.length]}
+            onSelect={onSelect}
+          />
+        ))}
       </div>
     </section>
   );

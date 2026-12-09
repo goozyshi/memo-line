@@ -45,6 +45,7 @@ async function searchItunes(
         .join(' · '),
       media_kind: type === 'music' ? 'album' : r.kind === 'tv-episode' ? 'tv' : 'movie',
       release_year: Number.isFinite(year) ? year : undefined,
+      release_date: r.releaseDate ? r.releaseDate.slice(0, 10) : undefined,
       cover_url: upgradeItunesArtwork(r.artworkUrl100),
       creators: r.artistName ? [r.artistName] : undefined,
     };

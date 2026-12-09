@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Link2, LogOut, Pencil, Search, Users, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Link2, LogOut, Pause, Pencil, Play, Search, Users, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deletePhotoFromStorage, resolveSignedUrls, toCanonicalStorageUrl } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
@@ -80,6 +80,13 @@ export function MemoLineApp() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inspectItem, setInspectItem] = useState<TimelineRecord | null>(null);
+  const [musicPreview, setMusicPreview] = useState<{
+    url: string | null;
+    trackName: string | null;
+    loading: boolean;
+  }>({ url: null, trackName: null, loading: false });
+  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [customTypeOpen, setCustomTypeOpen] = useState(false);
   const [editing, setEditing] = useState<TimelineRecord | null>(null);
@@ -209,6 +216,70 @@ export function MemoLineApp() {
       friendsOpen ||
       shareManageOpen
   );
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setIsPlayingPreview(false);
+
+    if (!inspectItem || inspectItem.type !== 'music') {
+      setMusicPreview({ url: null, trackName: null, loading: false });
+      return;
+    }
+
+    let cancelled = false;
+    setMusicPreview({ url: null, trackName: null, loading: true });
+
+    const creator = inspectItem.metadata?.creators?.[0] ?? '';
+    const q = [inspectItem.title, creator].filter(Boolean).join(' ');
+    const extId = inspectItem.metadata?.external_id ?? '';
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (extId) params.set('id', extId);
+
+    fetch(`/api/music-preview?${params.toString()}`)
+      .then((res) => (res.ok ? res.json() : { previewUrl: null, trackName: null }))
+      .then((data: { previewUrl?: string | null; trackName?: string | null }) => {
+        if (cancelled) return;
+        setMusicPreview({
+          url: data.previewUrl ?? null,
+          trackName: data.trackName ?? null,
+          loading: false,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setMusicPreview({ url: null, trackName: null, loading: false });
+      });
+
+    return () => {
+      cancelled = true;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, [inspectItem]);
+
+  const toggleMusicPreview = useCallback(() => {
+    if (!musicPreview.url) return;
+    if (isPlayingPreview && audioRef.current) {
+      audioRef.current.pause();
+      setIsPlayingPreview(false);
+      return;
+    }
+    if (!audioRef.current) {
+      const audio = new Audio(musicPreview.url);
+      audio.onended = () => setIsPlayingPreview(false);
+      audio.onerror = () => setIsPlayingPreview(false);
+      audioRef.current = audio;
+    }
+    audioRef.current
+      .play()
+      .then(() => setIsPlayingPreview(true))
+      .catch(() => setIsPlayingPreview(false));
+  }, [isPlayingPreview, musicPreview.url]);
 
   useEffect(() => {
     if (!anyModalOpen) return;
@@ -1417,6 +1488,73 @@ export function MemoLineApp() {
                       className="max-h-[42vh] max-w-full w-auto h-auto block object-contain"
                     />
                   </div>
+                ) : inspectItem.type === 'music' ? (
+                  <div className="flex flex-col items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={toggleMusicPreview}
+                      disabled={!musicPreview.url}
+                      aria-label={isPlayingPreview ? '暂停试听' : '试听 30 秒原声'}
+                      className={`relative pr-16 text-left focus:outline-none ${
+                        musicPreview.url ? 'cursor-pointer' : 'cursor-default'
+                      }`}
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-44 aspect-square"
+                      >
+                        <div
+                          className={`w-full h-full rounded-full bg-[#141416] shadow-[0_14px_32px_rgba(0,0,0,0.32)] flex items-center justify-center motion-reduce:animate-none ${
+                            isPlayingPreview
+                              ? 'animate-[spin_6s_linear_infinite]'
+                              : ''
+                          }`}
+                          style={{
+                            backgroundImage:
+                              'conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.16) 24deg, transparent 56deg, transparent 180deg, rgba(255,255,255,0.11) 204deg, transparent 236deg), repeating-radial-gradient(circle at center, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 4px)',
+                          }}
+                        >
+                          <div className="w-[34%] h-[34%] rounded-full bg-[#B84A39] ring-1 ring-black/25 flex items-center justify-center shadow-inner">
+                            <div className="w-2 h-2 rounded-full bg-[#F7F6F2] dark:bg-[#141416]" />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="relative z-10 shadow-[0_20px_48px_rgba(0,0,0,0.16)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
+                        <Cover
+                          title={inspectItem.title}
+                          coverUrl={inspectItem.cover_url}
+                          recordType={inspectItem.type}
+                          categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
+                          gallery
+                          className="w-48 aspect-square"
+                        />
+                      </div>
+                    </button>
+                    <div className="h-8 flex items-center justify-center">
+                      {musicPreview.url && (
+                        <button
+                          type="button"
+                          onClick={toggleMusicPreview}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] tracking-[0.06em] transition-colors ${
+                            isPlayingPreview
+                              ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                              : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                          }`}
+                        >
+                          {isPlayingPreview ? (
+                            <Pause className="w-3 h-3 fill-current" />
+                          ) : (
+                            <Play className="w-3 h-3 fill-current" />
+                          )}
+                          <span className="max-w-[180px] truncate">
+                            {isPlayingPreview
+                              ? musicPreview.trackName || '正在试听'
+                              : '试听 30s'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 ) : (
                   <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
                     <Cover
@@ -1425,11 +1563,7 @@ export function MemoLineApp() {
                       recordType={inspectItem.type}
                       categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
                       gallery
-                      className={
-                        inspectItem.type === 'music'
-                          ? 'w-52 aspect-square'
-                          : 'w-44 aspect-[2/3]'
-                      }
+                      className="w-44 aspect-[2/3]"
                     />
                   </div>
                 )}
