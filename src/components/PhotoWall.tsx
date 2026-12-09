@@ -603,7 +603,6 @@ const MIXED_CATEGORY_LABELS: Record<ArchiveRecord['category'], string> = {
 
 function formatShortDate(date?: string): string {
   if (!date) return '';
-  if (date.length >= 10) return date.slice(5, 10).replace('-', '.');
   if (date.length >= 7) return date.slice(0, 7).replace('-', '.');
   return date;
 }
@@ -656,9 +655,10 @@ function MixedCoverWall({
                     : cat === 'book' || cat === 'movie'
                       ? 'aspect-[2/3]'
                       : 'aspect-[4/5]';
+              const titleIsDate = /^\d{4}[.-]\d{2}([.-]\d{2})?$/.test(archive.title.trim());
               const metaText = [
                 MIXED_CATEGORY_LABELS[cat],
-                formatShortDate(archive.date),
+                titleIsDate ? '' : formatShortDate(archive.date),
               ]
                 .filter(Boolean)
                 .join(' · ');
