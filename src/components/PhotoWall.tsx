@@ -314,9 +314,9 @@ function PhotographyWall({
           onOpenLightbox={onOpenLightbox}
         />
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 items-start">
+        <div className="grid grid-cols-2 gap-1.5 items-start">
           {[0, 1].map((colIdx) => (
-            <div key={colIdx} className="flex flex-col gap-2.5">
+            <div key={colIdx} className="flex flex-col gap-1.5">
               {items
                 .filter((_, idx) => idx % 2 === colIdx)
                 .map((entry) => (
@@ -355,7 +355,7 @@ function VinylShelf({
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(items.length).padStart(2, '0')} VINYL RECORDS
       </div>
-      <div className="grid grid-cols-2 gap-x-8 gap-y-8 pr-5">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-7">
         {items.map((entry) => {
           const { archive } = entry;
           return (
@@ -365,31 +365,33 @@ function VinylShelf({
               onClick={() => onSelect(entry)}
               className="group text-left focus:outline-none"
             >
-              <div className="relative aspect-square">
-                {/* 右侧隐藏黑胶碟片，Hover 向右滑出 */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-[90%] aspect-square rounded-full bg-[#151517] shadow-md transition-all duration-300 ease-out translate-x-3 group-hover:translate-x-6 group-active:translate-x-6 motion-reduce:transition-none flex items-center justify-center"
-                  style={{
-                    backgroundImage:
-                      'repeating-radial-gradient(circle at center, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 4px)',
-                  }}
-                >
-                  <div className="w-[32%] h-[32%] rounded-full bg-[#F7F6F2] dark:bg-[#2A2A2E] ring-2 ring-[#002FA7]/80 flex items-center justify-center">
-                    <div className="w-1.5 h-1.5 rounded-full bg-[#151517]" />
+              <div className="pr-4 overflow-hidden">
+                <div className="relative aspect-square">
+                  {/* 右侧隐藏黑胶碟片，Hover 向右滑出且严格限制在容器内 */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-[90%] aspect-square rounded-full bg-[#151517] shadow-md transition-all duration-300 ease-out translate-x-2.5 group-hover:translate-x-4 group-active:translate-x-4 motion-reduce:transition-none flex items-center justify-center"
+                    style={{
+                      backgroundImage:
+                        'repeating-radial-gradient(circle at center, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 4px)',
+                    }}
+                  >
+                    <div className="w-[32%] h-[32%] rounded-full bg-[#F7F6F2] dark:bg-[#2A2A2E] ring-2 ring-[#002FA7]/80 flex items-center justify-center">
+                      <div className="w-1.5 h-1.5 rounded-full bg-[#151517]" />
+                    </div>
                   </div>
-                </div>
 
-                {/* 1:1 锐利直角封套 */}
-                <div className="relative z-10 w-full h-full overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={archive.coverUrl}
-                    alt={archive.title}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover transition-all duration-300 ease-out group-hover:brightness-90 group-active:brightness-90 motion-reduce:transition-none"
-                  />
+                  {/* 1:1 锐利直角封套 */}
+                  <div className="relative z-10 w-full h-full overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={archive.coverUrl}
+                      alt={archive.title}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover transition-all duration-300 ease-out group-hover:brightness-90 group-active:brightness-90 motion-reduce:transition-none"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -433,7 +435,7 @@ function Bookshelf({
         {rows.map((row, idx) => (
           <div
             key={idx}
-            className="grid grid-cols-3 gap-3.5 items-end px-1 pb-2 border-b-4 border-[#E5E3DB] dark:border-[#242428]"
+            className="grid grid-cols-3 gap-3.5 items-end px-1 pb-2.5 border-b border-[#E6E3DA] dark:border-white/[0.08] shadow-[0_6px_12px_-6px_rgba(0,0,0,0.14)]"
           >
             {row.map((entry) => (
               <button
@@ -441,7 +443,7 @@ function Bookshelf({
                 type="button"
                 onClick={() => onSelect(entry)}
                 aria-label={entry.archive.title}
-                className="group relative aspect-[2/3] overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 active:-translate-y-1 hover:shadow-md active:shadow-md motion-reduce:transition-none focus:outline-none"
+                className="group relative w-full aspect-[2/3] overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 active:-translate-y-1 hover:shadow-md active:shadow-md motion-reduce:transition-none focus:outline-none"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -451,14 +453,10 @@ function Bookshelf({
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
-                {/* 极细微实体书脊压痕 */}
+                {/* 极微弱书脊压痕 */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/22 via-black/6 to-transparent"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-[4px] w-px bg-white/25"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/20 to-transparent"
                 />
               </button>
             ))}
@@ -480,40 +478,48 @@ function CinemaGallery({
   onSelect: (entry: NormalizedEntry) => void;
 }) {
   return (
-    <section className="space-y-5 pb-8">
-      <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
-        {String(items.length).padStart(2, '0')} CINEMA POSTERS
-      </div>
+    <section className="pb-24">
       <div className="grid grid-cols-2 gap-4">
         {items.map((entry) => {
-          const { archive } = entry;
+          const { archive, raw } = entry;
+          const statusBadge =
+            raw?.status === 'in_progress'
+              ? '在看'
+              : raw?.status === 'planned'
+                ? '想看'
+                : null;
           return (
             <button
               key={archive.id}
               type="button"
               onClick={() => onSelect(entry)}
-              className="group text-left bg-white dark:bg-[#141416] p-2 pb-3 rounded-none shadow-sm transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] motion-reduce:transition-none focus:outline-none"
+              aria-label={archive.title}
+              className="group relative aspect-[2/3] w-full overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#1D1D20] shadow-sm focus:outline-none active:opacity-85 transition-opacity"
             >
-              <div className="aspect-[2/3] w-full overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#1D1D20]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={archive.coverUrl}
-                  alt={archive.title}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="mt-2.5 px-0.5 flex items-baseline justify-between gap-2">
-                <span className="font-serif text-[13px] truncate text-[#111111] dark:text-[#F4F3EF]">
-                  {archive.title}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={archive.coverUrl}
+                alt={archive.title}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover transition-all duration-300 ease-out group-hover:scale-[1.03] group-hover:brightness-105 motion-reduce:transition-none"
+              />
+              {statusBadge && (
+                <span className="pointer-events-none absolute top-2 left-2 z-10 px-2 py-0.5 rounded-sm bg-black/45 backdrop-blur-sm text-white text-[10px] leading-tight tracking-[0.04em]">
+                  {statusBadge}
                 </span>
-                {archive.rating && (
-                  <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-[#5C5B57] dark:text-[#A1A09A]">
-                    {archive.rating}
-                  </span>
-                )}
-              </div>
+              )}
+              {archive.rating && (
+                <span
+                  className={`pointer-events-none absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded-sm backdrop-blur-sm text-[10px] tracking-[0.06em] leading-none ${
+                    archive.rating === 'S'
+                      ? 'bg-black/70 text-white font-bold'
+                      : 'bg-black/45 text-white/90 font-semibold'
+                  }`}
+                >
+                  {archive.rating}
+                </span>
+              )}
             </button>
           );
         })}
@@ -557,18 +563,18 @@ function GameShowcase({
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/80 via-black/35 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/90 via-black/45 to-transparent"
               />
               <div className="absolute inset-x-2.5 bottom-2.5 text-left text-white space-y-0.5">
                 <p className="text-xs font-semibold leading-snug truncate">
                   {archive.title}
                 </p>
-                <div className="flex items-center gap-1.5 text-[10px] tracking-[0.06em] text-white/80 truncate">
+                <div className="flex items-center gap-1.5 text-[10px] tracking-[0.04em] text-white/75 truncate">
                   {archive.platform && <span>{archive.platform}</span>}
                   {archive.platform && archive.playTime && <span>·</span>}
                   {archive.playTime && <span>{archive.playTime}</span>}
                   {archive.isPlatinum && (
-                    <span className="inline-flex items-center gap-0.5 text-white">
+                    <span className="inline-flex items-center gap-0.5 text-white/95">
                       {(archive.platform || archive.playTime) && <span>·</span>}
                       <Trophy className="w-2.5 h-2.5 stroke-[2]" />
                       白金
@@ -587,6 +593,21 @@ function GameShowcase({
 /* -------------------------------------------------------------------------- */
 /* 6. 全部：混合封面墙（自动过滤 isPrivate）                                   */
 /* -------------------------------------------------------------------------- */
+const MIXED_CATEGORY_LABELS: Record<ArchiveRecord['category'], string> = {
+  photography: '摄影',
+  music: '音乐',
+  book: '书籍',
+  movie: '电影',
+  game: '游戏',
+};
+
+function formatShortDate(date?: string): string {
+  if (!date) return '';
+  if (date.length >= 10) return date.slice(5, 10).replace('-', '.');
+  if (date.length >= 7) return date.slice(0, 7).replace('-', '.');
+  return date;
+}
+
 function MixedCoverWall({
   items,
   onSelect,
@@ -621,11 +642,12 @@ function MixedCoverWall({
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(publicItems.length).padStart(2, '0')} WORKS
       </div>
-      <div className="grid grid-cols-3 gap-1.5 items-start">
+      <div className="grid grid-cols-3 gap-x-2 gap-y-3 items-start">
         {columns.map((col, colIdx) => (
-          <div key={colIdx} className="flex flex-col gap-1.5">
+          <div key={colIdx} className="flex flex-col gap-3">
             {col.map((entry) => {
-              const cat = entry.archive.category;
+              const { archive } = entry;
+              const cat = archive.category;
               const aspect =
                 cat === 'music'
                   ? 'aspect-square'
@@ -634,20 +656,34 @@ function MixedCoverWall({
                     : cat === 'book' || cat === 'movie'
                       ? 'aspect-[2/3]'
                       : 'aspect-[4/5]';
+              const metaText = [
+                MIXED_CATEGORY_LABELS[cat],
+                formatShortDate(archive.date),
+              ]
+                .filter(Boolean)
+                .join(' · ');
               return (
                 <button
-                  key={entry.archive.id}
+                  key={archive.id}
                   type="button"
                   onClick={() => onSelect(entry)}
-                  aria-label={entry.archive.title}
-                  className="block w-full group overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out hover:shadow-md active:scale-[0.98] motion-reduce:transition-none focus:outline-none"
+                  aria-label={archive.title}
+                  className="block w-full text-left group focus:outline-none"
                 >
-                  <MasonryImage
-                    src={entry.archive.coverUrl}
-                    alt={entry.archive.title}
-                    placeholderAspect={aspect}
-                    className="transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-                  />
+                  <div className="overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out group-hover:shadow-md group-active:scale-[0.98] motion-reduce:transition-none">
+                    <MasonryImage
+                      src={archive.coverUrl}
+                      alt={archive.title}
+                      placeholderAspect={aspect}
+                      className="transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] font-medium leading-tight truncate text-[#111111] dark:text-[#F4F3EF]">
+                    {archive.title}
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-tight truncate text-[#767570] dark:text-[#8E8D88]">
+                    {metaText}
+                  </p>
                 </button>
               );
             })}

@@ -589,7 +589,7 @@ export function MemoLineApp() {
                       <div
                         role="menu"
                         aria-label="选择分类"
-                        className="absolute right-0 mt-1 z-50 w-40 py-1.5 rounded-xl bg-[#F7F6F2]/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.12] shadow-[0_12px_36px_rgba(0,0,0,0.14)]"
+                        className="absolute right-0 mt-1.5 z-50 w-44 py-2 rounded-xl bg-[#FAF9F5]/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl shadow-[0_18px_44px_rgba(0,0,0,0.12)]"
                       >
                         {(
                           [
@@ -619,17 +619,18 @@ export function MemoLineApp() {
                                 }
                                 setFilterMenuOpen(false);
                               }}
-                              className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between transition-colors ${
+                              className={`w-full px-4 py-2.5 text-left text-[12px] tracking-[0.12em] uppercase flex items-center justify-between transition-colors ${
                                 active
-                                  ? 'font-semibold text-[#111111] dark:text-[#F4F3EF] bg-black/[0.04] dark:bg-white/[0.08]'
-                                  : 'text-[#5C5B57] dark:text-[#A1A09A] hover:bg-black/[0.03] dark:hover:bg-white/[0.05]'
+                                  ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
+                                  : 'text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
                               }`}
                             >
                               <span className="truncate">{opt.label}</span>
                               {active && (
-                                <span className="text-[11px] text-[#002FA7] dark:text-[#6B8FFF]">
-                                  ✓
-                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className="w-1.5 h-1.5 rounded-full bg-[#111111] dark:bg-[#F4F3EF] shrink-0"
+                                />
                               )}
                             </button>
                           );
@@ -740,7 +741,7 @@ export function MemoLineApp() {
         )}
 
         <main className="px-6 pt-2">
-          {((typeFilter !== 'all' && !cycleTypeKeys.has(typeFilter)) ||
+          {((typeFilter !== 'all' && !cycleTypeKeys.has(typeFilter) && viewMode !== 'photos') ||
             statusFilter !== 'all' ||
             tagFilter) && (
             <div className="mb-4 flex items-center justify-between gap-2 px-3.5 py-2 rounded-md bg-black/[0.045] dark:bg-white/[0.07] text-xs">
