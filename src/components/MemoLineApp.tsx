@@ -61,6 +61,7 @@ export function MemoLineApp() {
 
   const [viewMode, setViewMode] = useState<'gallery' | 'photos' | 'tier' | 'stats'>('gallery');
   const [typeFilter, setTypeFilter] = useState<RecordType | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<RecordStatus | 'all'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInitialStatus, setSearchInitialStatus] = useState<RecordStatus | 'all'>('all');
   const [searchInitialTag, setSearchInitialTag] = useState<string | null>(null);
@@ -178,7 +179,29 @@ export function MemoLineApp() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [viewMode, typeFilter]);
+  }, [viewMode, typeFilter, statusFilter]);
+
+  const anyModalOpen = Boolean(
+    drawerOpen ||
+      inspectItem ||
+      modalOpen ||
+      searchOpen ||
+      trackPickerOpen ||
+      quickCycleOpen ||
+      customTypeOpen ||
+      shareTarget ||
+      friendsOpen ||
+      shareManageOpen
+  );
+
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [anyModalOpen]);
 
   const cycleTypeKeys = useMemo(
     () => new Set(customTypes.filter((c) => c.is_cycle).map((c) => `custom:${c.id}`)),
@@ -208,9 +231,10 @@ export function MemoLineApp() {
         return false;
       }
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       return true;
     });
-  }, [records, typeFilter, viewMode, cycleTypeKeys]);
+  }, [records, typeFilter, statusFilter, viewMode, cycleTypeKeys]);
 
   const onThisDayRecords = useMemo(() => {
     if (viewMode !== 'gallery' || typeFilter !== 'all' || records.length === 0) return [];
@@ -558,6 +582,23 @@ export function MemoLineApp() {
         )}
 
         <main className="px-6 pt-2">
+          {statusFilter !== 'all' && (
+            <div className="mb-4 flex items-center justify-between px-3.5 py-2 rounded-md bg-black/[0.045] dark:bg-white/[0.07] text-xs">
+              <span className="text-[#111111] dark:text-[#F4F3EF] font-medium">
+                {statusFilter === 'planned' ? '想看 / 计划' : '在追 / 进行中'}
+                <span className="ml-2 text-[#5C5B57] dark:text-[#A1A09A] font-normal tabular-nums">
+                  {filtered.length} 件
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className="text-[11px] tracking-[0.08em] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-white py-0.5 px-1"
+              >
+                清除 ×
+              </button>
+            </div>
+          )}
           {loading && records.length === 0 ? (
             <p className="text-center text-xs tracking-[0.2em] uppercase text-[#767570] py-24">
               Loading
@@ -924,20 +965,32 @@ export function MemoLineApp() {
                     <button
                       type="button"
                       onClick={() => {
+                        setStatusFilter(statusFilter === 'planned' ? 'all' : 'planned');
+                        setTypeFilter('all');
+                        setViewMode('gallery');
                         setDrawerOpen(false);
-                        openSearch({ status: 'planned' });
                       }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-black/[0.05] dark:bg-white/[0.08] text-xs font-medium text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14] transition-colors"
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        statusFilter === 'planned'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                      }`}
                     >
                       想看 / 计划
                     </button>
                     <button
                       type="button"
                       onClick={() => {
+                        setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress');
+                        setTypeFilter('all');
+                        setViewMode('gallery');
                         setDrawerOpen(false);
-                        openSearch({ status: 'in_progress' });
                       }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-black/[0.05] dark:bg-white/[0.08] text-xs font-medium text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14] transition-colors"
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        statusFilter === 'in_progress'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                      }`}
                     >
                       在追 / 进行中
                     </button>
