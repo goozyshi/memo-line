@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { createClient, resolveSharedSignedUrls } from '@/lib/supabase/server';
 import { Cover } from '@/components/Cover';
+import { SharedVinylStage } from '@/components/SharedVinylStage';
 import {
   RECORD_TYPE_LABEL,
   TIER_LIST,
@@ -177,29 +178,35 @@ async function SharedContent({
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/10 to-black/20"
             />
-            <div className="relative z-10 h-full flex items-center justify-center">
-              <Cover
+            {item.type === 'music' ? (
+              <SharedVinylStage
                 title={item.title}
                 coverUrl={item.cover_url}
-                recordType={item.type}
                 categoryLabel={typeLabel}
-                gallery
-                className={
-                  item.type === 'music'
-                    ? 'h-full aspect-square shadow-[0_18px_40px_rgba(0,0,0,0.45)]'
-                    : 'h-full aspect-[2/3] shadow-[0_18px_40px_rgba(0,0,0,0.45)]'
-                }
+                creator={item.metadata?.creators?.[0]}
+                externalId={item.metadata?.external_id}
               />
-            </div>
+            ) : (
+              <div className="relative z-10 h-full flex items-center justify-center">
+                <Cover
+                  title={item.title}
+                  coverUrl={item.cover_url}
+                  recordType={item.type}
+                  categoryLabel={typeLabel}
+                  gallery
+                  className="h-full aspect-[2/3] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+                />
+              </div>
+            )}
           </div>
 
           {/* 下半部分：杂志级留白排版 */}
           <div className="relative flex-1 px-7 py-6 flex flex-col justify-between overflow-hidden">
-            {/* 巨大细体半透明评级水印 */}
+            {/* 巨大细体半透明评级水印（避开底部落款线） */}
             {item.tier && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none select-none absolute -right-2 -bottom-5 font-serif font-light text-[132px] leading-none text-black/[0.06] dark:text-white/[0.07]"
+                className="pointer-events-none select-none absolute right-3 top-2 font-serif font-light text-[96px] leading-none text-black/[0.045] dark:text-white/[0.06]"
               >
                 {item.tier}
               </span>

@@ -585,13 +585,17 @@ function GameShowcase({
   onSelect: (entry: NormalizedEntry) => void;
 }) {
   return (
-    <section className="space-y-5 pb-8">
+    <section className="space-y-5 pb-32">
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(items.length).padStart(2, '0')} GAME COLLECTION
       </div>
       <div className="grid grid-cols-2 gap-3.5">
         {items.map((entry) => {
           const { archive } = entry;
+          const badgeParts = [
+            archive.platform ? archive.platform.toUpperCase() : null,
+            archive.playTime,
+          ].filter(Boolean);
           return (
             <button
               key={archive.id}
@@ -607,26 +611,20 @@ function GameShowcase({
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
               />
+              {(badgeParts.length > 0 || archive.isPlatinum) && (
+                <span className="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-black/50 backdrop-blur-sm text-white text-[9px] font-medium tracking-[0.06em] tabular-nums">
+                  {archive.isPlatinum && <Trophy className="w-2.5 h-2.5 stroke-[2]" />}
+                  {badgeParts.join(' · ') || '白金'}
+                </span>
+              )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/90 via-black/45 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/95 via-black/55 to-transparent"
               />
-              <div className="absolute inset-x-2.5 bottom-2.5 text-left text-white space-y-0.5">
-                <p className="text-xs font-semibold leading-snug truncate">
+              <div className="absolute inset-x-3 bottom-3 z-10 text-left text-white">
+                <p className="text-[13px] font-semibold leading-snug truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
                   {archive.title}
                 </p>
-                <div className="flex items-center gap-1.5 text-[10px] tracking-[0.04em] text-white/75 truncate">
-                  {archive.platform && <span>{archive.platform}</span>}
-                  {archive.platform && archive.playTime && <span>·</span>}
-                  {archive.playTime && <span>{archive.playTime}</span>}
-                  {archive.isPlatinum && (
-                    <span className="inline-flex items-center gap-0.5 text-white/95">
-                      {(archive.platform || archive.playTime) && <span>·</span>}
-                      <Trophy className="w-2.5 h-2.5 stroke-[2]" />
-                      白金
-                    </span>
-                  )}
-                </div>
               </div>
             </button>
           );
