@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ImagePlus, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, ImagePlus, Search, Trash2, Trophy, X } from 'lucide-react';
 import { Cover } from './Cover';
 import { extractPhotoDate, uploadPhotoToStorage } from '@/lib/storage';
 import {
@@ -104,6 +104,15 @@ export function RecordModal({
     initial?.cover_source ?? 'none'
   );
   const [metadata, setMetadata] = useState(initial?.metadata ?? {});
+  const [platform, setPlatform] = useState(initial?.metadata?.platform ?? '');
+  const [playHours, setPlayHours] = useState(
+    typeof initial?.metadata?.play_hours === 'number' && initial.metadata.play_hours > 0
+      ? String(initial.metadata.play_hours)
+      : ''
+  );
+  const [allAchievements, setAllAchievements] = useState(
+    Boolean(initial?.metadata?.all_achievements)
+  );
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -133,6 +142,13 @@ export function RecordModal({
     setPhotoUrls(initial?.cover_url ? [initial.cover_url] : []);
     setCoverSource(initial?.cover_source ?? (initial?.cover_url ? 'external' : 'none'));
     setMetadata(initial?.metadata ?? {});
+    setPlatform(initial?.metadata?.platform ?? '');
+    setPlayHours(
+      typeof initial?.metadata?.play_hours === 'number' && initial.metadata.play_hours > 0
+        ? String(initial.metadata.play_hours)
+        : ''
+    );
+    setAllAchievements(Boolean(initial?.metadata?.all_achievements));
   }, [open, initial, defaultType, customTypes]);
 
   useEffect(() => {
@@ -295,6 +311,23 @@ export function RecordModal({
         .map((t) => t.trim())
         .filter(Boolean);
 
+      const nextMetadata = { ...metadata };
+      if (recordType === 'game') {
+        const trimmedPlatform = platform.trim();
+        if (trimmedPlatform) nextMetadata.platform = trimmedPlatform;
+        else delete nextMetadata.platform;
+
+        const parsedHours = playHours.trim() ? Number(playHours) : NaN;
+        if (Number.isFinite(parsedHours) && parsedHours > 0) {
+          nextMetadata.play_hours = parsedHours;
+        } else {
+          delete nextMetadata.play_hours;
+        }
+
+        if (allAchievements) nextMetadata.all_achievements = true;
+        else delete nextMetadata.all_achievements;
+      }
+
       await onSave({
         id: initial?.id,
         type: recordType,
@@ -306,7 +339,7 @@ export function RecordModal({
         notes: notes.trim() || null,
         cover_url: coverUrl,
         cover_source: coverUrl ? coverSource : 'none',
-        metadata,
+        metadata: nextMetadata,
       });
       onClose();
     } finally {
@@ -674,6 +707,51 @@ export function RecordModal({
                   )}
                 </div>
               </>
+            )}
+
+            {recordType === 'game' && (
+              <div className="flex items-end gap-3">
+                <input
+                  value={platform}
+                  onChange={(e) => setPlatform(e.target.value)}
+                  placeholder="平台（PS5 / Switch / PC）"
+                  aria-label="游玩平台"
+                  className="flex-1 min-w-0 min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
+                />
+                <div className="relative w-24 shrink-0">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    inputMode="decimal"
+                    value={playHours}
+                    onChange={(e) => setPlayHours(e.target.value)}
+                    placeholder="时长"
+                    aria-label="游玩时长（小时）"
+                    className="w-full min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 pr-5 text-sm tabular-nums text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-0.5 top-1/2 -translate-y-1/2 text-xs text-[#8E8D88]"
+                  >
+                    h
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAllAchievements((v) => !v)}
+                  aria-pressed={allAchievements}
+                  aria-label="全成就 / 白金"
+                  className={`shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
+                    allAchievements
+                      ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
+                      : 'border-black/12 dark:border-white/15 text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5 stroke-[1.75]" />
+                  白金
+                </button>
+              </div>
             )}
 
             <input

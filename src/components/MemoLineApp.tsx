@@ -17,6 +17,7 @@ import { StatsView } from './StatsView';
 import { TierBoard } from './TierBoard';
 import {
   RECORD_TYPES,
+  TIER_LIST,
   getStatusLabel,
   getTypeColor,
   getTypeLabel,
@@ -28,6 +29,15 @@ import {
   type Tier,
   type TimelineRecord,
 } from '@/lib/types';
+
+const MEDIA_TYPE_SET = new Set(['movie_tv', 'book', 'game', 'music']);
+const QUICK_STATUSES: RecordStatus[] = [
+  'planned',
+  'in_progress',
+  'completed',
+  'revisited',
+  'dropped',
+];
 
 function getGalleryAspect(type: string, isLead: boolean): string {
   if (type === 'music') return 'aspect-square';
@@ -62,7 +72,9 @@ export function MemoLineApp() {
   const [viewMode, setViewMode] = useState<'gallery' | 'photos' | 'tier' | 'stats'>('gallery');
   const [typeFilter, setTypeFilter] = useState<RecordType | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<RecordStatus | 'all'>('all');
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [searchInitialStatus, setSearchInitialStatus] = useState<RecordStatus | 'all'>('all');
   const [searchInitialTag, setSearchInitialTag] = useState<string | null>(null);
 
@@ -133,6 +145,8 @@ export function MemoLineApp() {
       setRecords(signedRecords);
       setCustomTypes(payload.custom_types ?? []);
       setTypeFilter('all');
+      setStatusFilter('all');
+      setTagFilter(null);
       setViewMode('gallery');
     }
     setLoading(false);
@@ -141,6 +155,8 @@ export function MemoLineApp() {
   const exitFriendVisit = useCallback(() => {
     setVisitingFriend(null);
     setTypeFilter('all');
+    setStatusFilter('all');
+    setTagFilter(null);
     setViewMode('gallery');
     fetchAll();
   }, [fetchAll]);
@@ -179,7 +195,7 @@ export function MemoLineApp() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [viewMode, typeFilter, statusFilter]);
+  }, [viewMode, typeFilter, statusFilter, tagFilter]);
 
   const anyModalOpen = Boolean(
     drawerOpen ||
@@ -219,10 +235,9 @@ export function MemoLineApp() {
   );
 
   const filtered = useMemo(() => {
-    const mediaTypes = new Set(['movie_tv', 'book', 'game', 'music']);
     return records.filter((r) => {
       // 节奏榜严格只展示媒体档案，绝不混入生活照片、事件或周期记录
-      if (viewMode === 'tier' && !mediaTypes.has(r.type)) return false;
+      if (viewMode === 'tier' && !MEDIA_TYPE_SET.has(r.type)) return false;
       if (
         (viewMode === 'gallery' || viewMode === 'stats' || viewMode === 'photos') &&
         typeFilter === 'all' &&
@@ -232,22 +247,65 @@ export function MemoLineApp() {
       }
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+      if (tagFilter && !(r.tags ?? []).includes(tagFilter)) return false;
       return true;
     });
-  }, [records, typeFilter, statusFilter, viewMode, cycleTypeKeys]);
+  }, [records, typeFilter, statusFilter, tagFilter, viewMode, cycleTypeKeys]);
 
-  const onThisDayRecords = useMemo(() => {
-    if (viewMode !== 'gallery' || typeFilter !== 'all' || records.length === 0) return [];
+  const memoryCapsule = useMemo<{
+    mode: 'on_this_day' | 'archive_pick';
+    items: TimelineRecord[];
+  }>(() => {
+    if (
+      viewMode !== 'gallery' ||
+      typeFilter !== 'all' ||
+      statusFilter !== 'all' ||
+      tagFilter ||
+      records.length === 0
+    ) {
+      return { mode: 'on_this_day', items: [] };
+    }
     const now = new Date();
     const curYear = now.getFullYear();
     const mmdd = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return records.filter((r) => {
-      if (cycleTypeKeys.has(r.type)) return false;
+    const nonCycle = records.filter((r) => !cycleTypeKeys.has(r.type));
+
+    const exact = nonCycle.filter((r) => {
       if (!r.completed_at || r.completed_at.length < 10) return false;
       const y = Number(r.completed_at.slice(0, 4));
       return y > 0 && y < curYear && r.completed_at.slice(5, 10) === mmdd;
     });
-  }, [records, viewMode, typeFilter, cycleTypeKeys]);
+    if (exact.length > 0) {
+      return { mode: 'on_this_day', items: exact };
+    }
+
+    const cutoffMs = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+    const isOlderThan30Days = (r: TimelineRecord) => {
+      const dateStr = r.completed_at || r.created_at?.slice(0, 10);
+      if (!dateStr) return false;
+      const t = Date.parse(dateStr);
+      return !Number.isNaN(t) && t <= cutoffMs;
+    };
+    const isTopTier = (r: TimelineRecord) => r.tier === 'S' || r.tier === 'A';
+
+    const candidates = nonCycle.filter((r) => isOlderThan30Days(r) || isTopTier(r));
+    if (candidates.length === 0) {
+      return { mode: 'archive_pick', items: [] };
+    }
+    // 优先展示 S/A 级旧藏，其次 30 天前记录，按日期稳定轮换取 1–3 条
+    const ranked = [...candidates].sort((a, b) => {
+      const score = (r: TimelineRecord) =>
+        (r.tier === 'S' ? 4 : r.tier === 'A' ? 2 : 0) + (isOlderThan30Days(r) ? 1 : 0);
+      return score(b) - score(a);
+    });
+    const daySeed = now.getFullYear() * 366 + now.getMonth() * 31 + now.getDate();
+    const start = ranked.length > 3 ? daySeed % ranked.length : 0;
+    const picked: TimelineRecord[] = [];
+    for (let i = 0; i < Math.min(3, ranked.length); i++) {
+      picked.push(ranked[(start + i) % ranked.length]);
+    }
+    return { mode: 'archive_pick', items: picked };
+  }, [records, viewMode, typeFilter, statusFilter, tagFilter, cycleTypeKeys]);
 
   const groupedByMonth = useMemo(() => {
     const map = new Map<string, { year: string; month: string; items: TimelineRecord[] }>();
@@ -308,8 +366,22 @@ export function MemoLineApp() {
     setRecords((prev) =>
       prev.map((r) => (r.id === id ? { ...r, tier: nextTier } : r))
     );
+    setInspectItem((prev) =>
+      prev && prev.id === id ? { ...prev, tier: nextTier } : prev
+    );
     const supabase = createClient();
     await supabase.from('records').update({ tier: nextTier }).eq('id', id);
+  }
+
+  async function handleChangeStatus(id: string, nextStatus: RecordStatus) {
+    setRecords((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, status: nextStatus } : r))
+    );
+    setInspectItem((prev) =>
+      prev && prev.id === id ? { ...prev, status: nextStatus } : prev
+    );
+    const supabase = createClient();
+    await supabase.from('records').update({ status: nextStatus }).eq('id', id);
   }
 
   async function handleDelete(id: string) {
@@ -481,6 +553,92 @@ export function MemoLineApp() {
               >
                 <Search className="w-[18px] h-[18px] stroke-[1.7]" />
               </button>
+              {!cycleTypeKeys.has(typeFilter) && viewMode !== 'stats' && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setFilterMenuOpen((v) => !v)}
+                    aria-label="筛选分类"
+                    aria-expanded={filterMenuOpen}
+                    aria-haspopup="menu"
+                    className="relative min-w-[44px] min-h-[44px] p-3 flex items-center justify-center text-[#111111] dark:text-[#F4F3EF] hover:opacity-65 transition-opacity"
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.65"
+                      strokeLinecap="round"
+                    >
+                      <line x1="4" y1="7" x2="20" y2="7" />
+                      <line x1="7" y1="12" x2="17" y2="12" />
+                      <line x1="10" y1="17" x2="14" y2="17" />
+                    </svg>
+                    {typeFilter !== 'all' && (
+                      <span className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#6B8FFF]" />
+                    )}
+                  </button>
+                  {filterMenuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setFilterMenuOpen(false)}
+                      />
+                      <div
+                        role="menu"
+                        aria-label="选择分类"
+                        className="absolute right-0 mt-1 z-50 w-40 py-1.5 rounded-xl bg-[#F7F6F2]/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.12] shadow-[0_12px_36px_rgba(0,0,0,0.14)]"
+                      >
+                        {(
+                          [
+                            { id: 'all', label: '全部藏品' },
+                            ...RECORD_TYPES.map((t) => ({ id: t.id, label: t.label })),
+                            ...nonCycleCustomTypes.map((ct) => ({
+                              id: `custom:${ct.id}`,
+                              label: ct.name,
+                            })),
+                          ] as { id: RecordType | 'all'; label: string }[]
+                        ).map((opt) => {
+                          const active = typeFilter === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setTypeFilter(opt.id);
+                                if (
+                                  viewMode === 'tier' &&
+                                  opt.id !== 'all' &&
+                                  !MEDIA_TYPE_SET.has(opt.id)
+                                ) {
+                                  setViewMode(opt.id === 'photo' ? 'photos' : 'gallery');
+                                }
+                                setFilterMenuOpen(false);
+                              }}
+                              className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between transition-colors ${
+                                active
+                                  ? 'font-semibold text-[#111111] dark:text-[#F4F3EF] bg-black/[0.04] dark:bg-white/[0.08]'
+                                  : 'text-[#5C5B57] dark:text-[#A1A09A] hover:bg-black/[0.03] dark:hover:bg-white/[0.05]'
+                              }`}
+                            >
+                              <span className="truncate">{opt.label}</span>
+                              {active && (
+                                <span className="text-[11px] text-[#002FA7] dark:text-[#6B8FFF]">
+                                  ✓
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               {!cycleTypeKeys.has(typeFilter) && (
                 <button
                   type="button"
@@ -539,7 +697,7 @@ export function MemoLineApp() {
           >
             {(
               [
-                { id: 'gallery', label: '时间线' },
+                { id: 'gallery', label: '时间轴' },
                 { id: 'photos', label: '展示墙' },
                 { id: 'tier', label: '节奏榜' },
                 { id: 'stats', label: '回顾' },
@@ -582,21 +740,53 @@ export function MemoLineApp() {
         )}
 
         <main className="px-6 pt-2">
-          {statusFilter !== 'all' && (
-            <div className="mb-4 flex items-center justify-between px-3.5 py-2 rounded-md bg-black/[0.045] dark:bg-white/[0.07] text-xs">
-              <span className="text-[#111111] dark:text-[#F4F3EF] font-medium">
-                {statusFilter === 'planned' ? '想看 / 计划' : '在追 / 进行中'}
+          {((typeFilter !== 'all' && !cycleTypeKeys.has(typeFilter)) ||
+            statusFilter !== 'all' ||
+            tagFilter) && (
+            <div className="mb-4 flex items-center justify-between gap-2 px-3.5 py-2 rounded-md bg-black/[0.045] dark:bg-white/[0.07] text-xs">
+              <span className="text-[#111111] dark:text-[#F4F3EF] font-medium truncate">
+                {[
+                  typeFilter !== 'all' && !cycleTypeKeys.has(typeFilter)
+                    ? getTypeLabel(typeFilter, customTypes)
+                    : null,
+                  statusFilter === 'planned'
+                    ? '想看 / 计划'
+                    : statusFilter === 'in_progress'
+                      ? '在追 / 进行中'
+                      : null,
+                  tagFilter ? `#${tagFilter}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 <span className="ml-2 text-[#5C5B57] dark:text-[#A1A09A] font-normal tabular-nums">
                   {filtered.length} 件
                 </span>
               </span>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('all')}
-                className="text-[11px] tracking-[0.08em] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-white py-0.5 px-1"
-              >
-                清除 ×
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {statusFilter === 'planned' && filtered.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pick = filtered[Math.floor(Math.random() * filtered.length)];
+                      if (pick) setInspectItem(pick);
+                    }}
+                    className="text-[11px] tracking-[0.06em] px-2 py-0.5 rounded-full bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium hover:opacity-85 transition-opacity"
+                  >
+                    随机抽一个
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!cycleTypeKeys.has(typeFilter)) setTypeFilter('all');
+                    setStatusFilter('all');
+                    setTagFilter(null);
+                  }}
+                  className="text-[11px] tracking-[0.08em] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-white py-0.5 px-1"
+                >
+                  清除 ×
+                </button>
+              </div>
             </div>
           )}
           {loading && records.length === 0 ? (
@@ -682,34 +872,45 @@ export function MemoLineApp() {
             </div>
           ) : (
             <div className="space-y-20 pt-4">
-              {/* 一年前的今天 / ON THIS DAY */}
-              {onThisDayRecords.length > 0 && (
+              {/* 动态回忆胶囊：一年前的今天 / 旧藏重温 */}
+              {memoryCapsule.items.length > 0 && (
                 <section
-                  aria-label="一年前的今天"
-                  className="border border-black/[0.08] dark:border-white/[0.10] bg-white/45 dark:bg-white/[0.03] px-4 py-4 space-y-3"
+                  aria-label={
+                    memoryCapsule.mode === 'on_this_day' ? '一年前的今天' : '旧藏重温'
+                  }
+                  className="rounded-md bg-[#F2F1EC] dark:bg-white/[0.04] px-4 py-4 space-y-3.5"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#002FA7] dark:bg-[#6B8FFF]" />
                       <span className="text-[11px] font-medium tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
-                        一年前的今天 · ON THIS DAY
+                        {memoryCapsule.mode === 'on_this_day'
+                          ? '一年前的今天 · ON THIS DAY'
+                          : '旧藏重温 · ARCHIVE PICK'}
                       </span>
                     </div>
-                    <span className="text-[11px] tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
-                      {String(onThisDayRecords.length).padStart(2, '0')}
+                    <span className="text-[11px] tabular-nums text-black/30 dark:text-white/30">
+                      {String(memoryCapsule.items.length).padStart(2, '0')}
                     </span>
                   </div>
-                  <div className="flex gap-3 overflow-x-auto no-scrollbar pb-0.5">
-                    {onThisDayRecords.map((item) => {
+                  <div className="flex gap-4 overflow-x-auto no-scrollbar pb-0.5">
+                    {memoryCapsule.items.map((item) => {
                       const catLabel = getTypeLabel(item.type, customTypes);
                       const yearsAgo =
                         new Date().getFullYear() - Number(item.completed_at?.slice(0, 4) ?? 0);
+                      const dateText =
+                        memoryCapsule.mode === 'on_this_day'
+                          ? yearsAgo > 0
+                            ? `${yearsAgo} 年前`
+                            : item.completed_at?.slice(0, 4)
+                          : formatShortMonthDay(item.completed_at) ||
+                            (item.tier ? `${item.tier}级旧藏` : 'ARCHIVE');
                       return (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => setInspectItem(item)}
-                          className="shrink-0 w-44 p-2.5 border border-black/[0.07] dark:border-white/[0.09] hover:border-[#111111] dark:hover:border-white transition-colors flex items-center gap-3 text-left"
+                          className="shrink-0 w-44 py-1 pr-2 flex items-center gap-3 text-left group transition-opacity hover:opacity-80 active:opacity-65"
                         >
                           <Cover
                             title={item.title}
@@ -717,18 +918,18 @@ export function MemoLineApp() {
                             recordType={item.type}
                             categoryLabel={catLabel}
                             gallery
-                            className="w-10 aspect-[2/3] shrink-0"
+                            className="w-9 aspect-[2/3] shrink-0 shadow-xs"
                           />
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="text-[10px] tracking-[0.12em] uppercase text-[#002FA7] dark:text-[#6B8FFF]">
-                              {yearsAgo > 0 ? `${yearsAgo} 年前` : item.completed_at?.slice(0, 4)}
-                            </p>
-                            <p className="text-xs font-medium truncate text-[#111111] dark:text-[#F4F3EF]">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-[13px] font-semibold leading-snug truncate text-[#111111] dark:text-[#F4F3EF]">
                               {item.title}
                             </p>
-                            <p className="text-[10px] text-[#5C5B57] dark:text-[#A1A09A] truncate">
+                            <p className="text-[11px] text-[#5C5B57] dark:text-[#A1A09A] truncate">
                               {catLabel}
                               {item.tier ? ` · ${item.tier}级` : ''}
+                            </p>
+                            <p className="text-[10px] tracking-[0.06em] tabular-nums text-gray-400 dark:text-white/35">
+                              {dateText}
                             </p>
                           </div>
                         </button>
@@ -828,7 +1029,7 @@ export function MemoLineApp() {
                                   className={`w-full ${getGalleryAspect(item.type, isLead)}`}
                                 />
                                 {statusLabel && (
-                                  <span className="pointer-events-none absolute top-2 right-2 z-30 px-1.5 py-0.5 bg-black/28 text-white/95 backdrop-blur-sm text-[9px] tracking-[0.08em]">
+                                  <span className="pointer-events-none absolute top-2.5 right-2.5 z-30 px-2.5 py-0.5 rounded-full bg-black/30 text-white backdrop-blur-md text-[10px] tracking-[0.06em]">
                                     {statusLabel}
                                   </span>
                                 )}
@@ -853,20 +1054,22 @@ export function MemoLineApp() {
                               </div>
                             ) : (
                               /* 全部媒体档案（影视/书籍/游戏/音乐）：强制统一「类型 · 评级 · 日期」排版 */
-                              <div className="mt-3.5 space-y-1">
+                              <div className="mt-3.5 space-y-1.5">
                                 <h2
-                                  className={`font-bold tracking-[-0.03em] leading-[1.15] text-[#111111] dark:text-[#F4F3EF] ${
-                                    isLead ? 'text-2xl' : 'text-[17px]'
+                                  className={`font-bold tracking-[-0.025em] leading-[1.2] text-[#111111] dark:text-[#F4F3EF] ${
+                                    isLead ? 'text-[22px]' : 'text-[17px]'
                                   }`}
                                 >
                                   {item.title}
                                 </h2>
-                                <p className="text-[10px] tracking-[0.12em] tabular-nums text-[#8E8D88]/85 dark:text-[#767570]">
+                                <p className="text-[11px] tracking-[0.08em] tabular-nums text-gray-400 dark:text-[#8E8D88]">
                                   {[
                                     catLabel,
-                                    item.tier ? `${item.tier}级` : '无评级',
-                                    photoDate || group.year,
-                                  ].join(' · ')}
+                                    item.tier ? `${item.tier}级` : null,
+                                    item.completed_at?.replace(/-/g, '.') || photoDate || group.year,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
                                 </p>
                               </div>
                             )}
@@ -1183,7 +1386,7 @@ export function MemoLineApp() {
             }}
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-md rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] px-7 pt-5 pb-[calc(2.25rem+env(safe-area-inset-bottom))] shadow-2xl">
+            <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] px-7 pt-5 pb-[calc(2.25rem+env(safe-area-inset-bottom))] shadow-2xl">
               <div className="flex items-center justify-between">
                 <div className="w-8" />
                 <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />
@@ -1257,13 +1460,72 @@ export function MemoLineApp() {
                       type="button"
                       onClick={() => {
                         setInspectItem(null);
-                        openSearch({ tag: t });
+                        setTagFilter(t);
+                        if (viewMode === 'stats') setViewMode('gallery');
                       }}
                       className="px-2.5 py-1 border border-black/12 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:border-[#002FA7] hover:text-[#002FA7] dark:hover:border-[#6B8FFF] dark:hover:text-[#6B8FFF] transition-colors"
                     >
                       #{t}
                     </button>
                   ))}
+                </div>
+              )}
+
+              {/* 一键状态推进 + 快捷评级条（仅个人媒体藏品） */}
+              {!visitingFriend && MEDIA_TYPE_SET.has(inspectItem.type) && (
+                <div className="mt-6 pt-5 border-t border-black/[0.08] dark:border-white/[0.10] space-y-3">
+                  <div
+                    role="group"
+                    aria-label="快捷状态切换"
+                    className="flex items-center justify-center gap-1.5 flex-wrap"
+                  >
+                    {QUICK_STATUSES.map((st) => {
+                      const active = inspectItem.status === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => {
+                            if (!active) handleChangeStatus(inspectItem.id, st);
+                          }}
+                          className={`min-h-[34px] px-2.5 rounded-full text-[11px] tracking-[0.04em] transition-colors ${
+                            active
+                              ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                              : 'bg-black/[0.04] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                          }`}
+                        >
+                          {getStatusLabel(inspectItem.type, st)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="快捷评级"
+                    className="flex items-center justify-center gap-2"
+                  >
+                    {TIER_LIST.map((tier) => {
+                      const active = inspectItem.tier === tier;
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() =>
+                            handleChangeTier(inspectItem.id, active ? null : tier)
+                          }
+                          aria-pressed={active}
+                          className={`min-w-[38px] min-h-[34px] rounded-full text-xs font-semibold tracking-[0.08em] transition-colors ${
+                            active
+                              ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                              : 'bg-black/[0.04] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                          }`}
+                        >
+                          {tier}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 

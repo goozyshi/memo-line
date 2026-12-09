@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { createClient, resolveSharedSignedUrls } from '@/lib/supabase/server';
 import { Cover } from '@/components/Cover';
 import {
   RECORD_TYPE_LABEL,
@@ -151,7 +151,7 @@ async function SharedContent({
   }
 
   if (payload.target_type === 'item' && payload.item) {
-    const item = payload.item;
+    const [item] = await resolveSharedSignedUrls([payload.item]);
     const year = item.completed_at?.slice(0, 4);
     const typeLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
     const statusLabel = getStatusLabel(item.type, item.status as RecordStatus);
@@ -237,7 +237,7 @@ async function SharedContent({
     );
   }
 
-  const items = payload.items ?? [];
+  const items = await resolveSharedSignedUrls(payload.items ?? []);
   const isPhotoWall = payload.filter_type === 'photo';
   const isTierView = view === 'tier' && !isPhotoWall;
   const heading =
