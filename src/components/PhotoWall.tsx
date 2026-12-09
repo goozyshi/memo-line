@@ -1,8 +1,50 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Pencil, Trophy, X } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { Pause, Pencil, Play, Trophy, X } from 'lucide-react';
 import type { TimelineRecord } from '@/lib/types';
+
+function MasonryImage({
+  src,
+  alt,
+  className = '',
+  placeholderAspect = 'aspect-[4/5]',
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  placeholderAspect?: string;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useCallback((node: HTMLImageElement | null) => {
+    if (node?.complete && node.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, []);
+
+  return (
+    <div
+      className={`relative w-full overflow-hidden bg-[#E9E7E1] dark:bg-[#171719] ${
+        loaded ? '' : `${placeholderAspect} animate-pulse`
+      }`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+        className={`w-full block object-cover transition-opacity duration-300 ease-out motion-reduce:transition-none ${
+          loaded ? 'h-auto opacity-100' : 'h-full opacity-0'
+        } ${className}`}
+      />
+    </div>
+  );
+}
 
 export interface ArchiveRecord {
   id: string;
@@ -108,37 +150,192 @@ function normalizeRecords(
 }
 
 /* -------------------------------------------------------------------------- */
-/* 1. 摄影：瀑布流 + 全屏暗房灯箱                                              */
+/* 1. 摄影：瀑布流 + 流动影展（双模式）+ 全屏暗房灯箱                           */
 /* -------------------------------------------------------------------------- */
-function PhotographyWall({
+function PhotoMarqueeWall({
   items,
+  paused,
+  onTogglePause,
   onOpenLightbox,
 }: {
   items: NormalizedEntry[];
+  paused: boolean;
+  onTogglePause: () => void;
   onOpenLightbox: (entry: NormalizedEntry) => void;
 }) {
+  const [holding, setHolding] = useState(false);
+  const rowCount = items.length >= 9 ? 3 : items.length >= 4 ? 2 : 1;
+  const rows: NormalizedEntry[][] = Array.from({ length: rowCount }, () => []);
+  items.forEach((entry, idx) => {
+    rows[idx % rowCount].push(entry);
+  });
+
+  const isPaused = paused || holding;
+  const rowFrameClasses = ['h-32 w-44', 'h-44 w-32', 'h-36 w-36'];
+
+  return (
+    <div className="space-y-5">
+      <div
+        onPointerDown={() => setHolding(true)}
+        onPointerUp={() => setHolding(false)}
+        onPointerCancel={() => setHolding(false)}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') setHolding(true);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') setHolding(false);
+        }}
+        className="relative -mx-6 py-4 space-y-3 overflow-hidden select-none touch-pan-y"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-10 z-10 bg-gradient-to-r from-[#F7F6F2] dark:from-[#0B0B0C] to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-10 z-10 bg-gradient-to-l from-[#F7F6F2] dark:from-[#0B0B0C] to-transparent"
+        />
+
+        {rows.map((row, rowIdx) => {
+          const padded = row.length < 4 ? [...row, ...row, ...row] : row;
+          const loopItems = [...padded, ...padded];
+          const isReverse = rowIdx % 2 === 1;
+          const frameClass = rowFrameClasses[rowIdx % rowFrameClasses.length];
+          const duration = Math.max(26, padded.length * (rowIdx === 1 ? 7.5 : 6.2));
+
+          return (
+            <div key={rowIdx} className="overflow-hidden">
+              <div
+                className={`flex w-max gap-3 ${
+                  isReverse ? 'animate-marquee-right' : 'animate-marquee-left'
+                }`}
+                style={{
+                  animationPlayState: isPaused ? 'paused' : 'running',
+                  animationDuration: `${duration}s`,
+                }}
+              >
+                {loopItems.map((entry, idx) => (
+                  <button
+                    key={`${entry.archive.id}-${idx}`}
+                    type="button"
+                    onClick={() => onOpenLightbox(entry)}
+                    aria-label={entry.archive.notes?.trim() || entry.archive.title}
+                    className={`group relative shrink-0 overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm active:scale-[0.97] transition-transform ${frameClass}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={entry.archive.coverUrl}
+                      alt={entry.archive.title}
+                      loading="lazy"
+                      draggable={false}
+                      className="w-full h-full object-cover pointer-events-none transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#767570] dark:text-[#8E8D88]">
+        <span>按住暂停 · 轻点看原图</span>
+        <button
+          type="button"
+          onClick={onTogglePause}
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full border border-black/12 dark:border-white/15 text-[#111111] dark:text-[#F4F3EF] hover:border-[#111111] dark:hover:border-white transition-colors"
+        >
+          {paused ? (
+            <>
+              <Play className="w-3 h-3 fill-current" />
+              继续流动
+            </>
+          ) : (
+            <>
+              <Pause className="w-3 h-3" />
+              暂停展墙
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PhotographyWall({
+  items,
+  lightboxOpen,
+  onOpenLightbox,
+}: {
+  items: NormalizedEntry[];
+  lightboxOpen: boolean;
+  onOpenLightbox: (entry: NormalizedEntry) => void;
+}) {
+  const [mode, setMode] = useState<'masonry' | 'marquee'>('masonry');
+  const [paused, setPaused] = useState(false);
+
   return (
     <section className="space-y-4 pb-8">
-      <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
-        {String(items.length).padStart(2, '0')} FRAMES
-      </div>
-      <div className="columns-2 gap-2.5 space-y-2.5">
-        {items.map((entry) => (
-          <figure
-            key={entry.archive.id}
-            onClick={() => onOpenLightbox(entry)}
-            className="break-inside-avoid group cursor-pointer overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm transition-all duration-300 ease-out hover:shadow-md active:scale-[0.98] motion-reduce:transition-none"
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
+          {String(items.length).padStart(2, '0')} FRAMES
+        </span>
+        <div className="inline-flex items-center gap-4 text-[11px] tracking-[0.18em] uppercase">
+          <button
+            type="button"
+            onClick={() => setMode('masonry')}
+            className={
+              mode === 'masonry'
+                ? 'font-bold text-[#111111] dark:text-[#F4F3EF]'
+                : 'text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors'
+            }
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={entry.archive.coverUrl}
-              alt={entry.archive.title}
-              loading="lazy"
-              className="w-full h-auto block object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]"
-            />
-          </figure>
-        ))}
+            瀑布流
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('marquee')}
+            className={
+              mode === 'marquee'
+                ? 'font-bold text-[#111111] dark:text-[#F4F3EF]'
+                : 'text-[#767570] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors'
+            }
+          >
+            流动展墙
+          </button>
+        </div>
       </div>
+
+      {mode === 'marquee' ? (
+        <PhotoMarqueeWall
+          items={items}
+          paused={paused || lightboxOpen}
+          onTogglePause={() => setPaused((p) => !p)}
+          onOpenLightbox={onOpenLightbox}
+        />
+      ) : (
+        <div className="grid grid-cols-2 gap-2.5 items-start">
+          {[0, 1].map((colIdx) => (
+            <div key={colIdx} className="flex flex-col gap-2.5">
+              {items
+                .filter((_, idx) => idx % 2 === colIdx)
+                .map((entry) => (
+                  <figure
+                    key={entry.archive.id}
+                    onClick={() => onOpenLightbox(entry)}
+                    className="group cursor-pointer overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out hover:shadow-md active:scale-[0.98] motion-reduce:transition-none"
+                  >
+                    <MasonryImage
+                      src={entry.archive.coverUrl}
+                      alt={entry.archive.title}
+                      className="transition-transform duration-500 ease-out group-hover:scale-[1.025]"
+                    />
+                  </figure>
+                ))}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -399,29 +596,62 @@ function MixedCoverWall({
 }) {
   const publicItems = items.filter((e) => !e.archive.isPrivate);
 
+  // 最短列优先分配（按品类估算高度权重，保证三列底部尽量齐平且不跳列）
+  const columns: NormalizedEntry[][] = [[], [], []];
+  const colHeights = [0, 0, 0];
+  for (const entry of publicItems) {
+    const cat = entry.archive.category;
+    const weight =
+      cat === 'music'
+        ? 1
+        : cat === 'game'
+          ? 1.33
+          : cat === 'book' || cat === 'movie'
+            ? 1.5
+            : 1.15;
+    let shortest = 0;
+    if (colHeights[1] < colHeights[shortest]) shortest = 1;
+    if (colHeights[2] < colHeights[shortest]) shortest = 2;
+    columns[shortest].push(entry);
+    colHeights[shortest] += weight;
+  }
+
   return (
     <section className="space-y-4 pb-8">
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(publicItems.length).padStart(2, '0')} WORKS
       </div>
-      <div className="columns-3 gap-1.5 space-y-1.5">
-        {publicItems.map((entry) => (
-          <button
-            key={entry.archive.id}
-            type="button"
-            onClick={() => onSelect(entry)}
-            aria-label={entry.archive.title}
-            className="block w-full break-inside-avoid group overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm transition-all duration-300 ease-out hover:shadow-md active:scale-[0.98] motion-reduce:transition-none focus:outline-none"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={entry.archive.coverUrl}
-              alt={entry.archive.title}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              className="w-full h-auto block object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-            />
-          </button>
+      <div className="grid grid-cols-3 gap-1.5 items-start">
+        {columns.map((col, colIdx) => (
+          <div key={colIdx} className="flex flex-col gap-1.5">
+            {col.map((entry) => {
+              const cat = entry.archive.category;
+              const aspect =
+                cat === 'music'
+                  ? 'aspect-square'
+                  : cat === 'game'
+                    ? 'aspect-[3/4]'
+                    : cat === 'book' || cat === 'movie'
+                      ? 'aspect-[2/3]'
+                      : 'aspect-[4/5]';
+              return (
+                <button
+                  key={entry.archive.id}
+                  type="button"
+                  onClick={() => onSelect(entry)}
+                  aria-label={entry.archive.title}
+                  className="block w-full group overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out hover:shadow-md active:scale-[0.98] motion-reduce:transition-none focus:outline-none"
+                >
+                  <MasonryImage
+                    src={entry.archive.coverUrl}
+                    alt={entry.archive.title}
+                    placeholderAspect={aspect}
+                    className="transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                  />
+                </button>
+              );
+            })}
+          </div>
         ))}
       </div>
     </section>
@@ -477,7 +707,11 @@ export function PhotoWall({
 
   const wallRenderers: Record<ActiveWallCategory, () => React.ReactNode> = {
     photography: () => (
-      <PhotographyWall items={scopedItems} onOpenLightbox={setLightbox} />
+      <PhotographyWall
+        items={scopedItems}
+        lightboxOpen={Boolean(lightbox)}
+        onOpenLightbox={setLightbox}
+      />
     ),
     music: () => <VinylShelf items={scopedItems} onSelect={handleSelect} />,
     book: () => <Bookshelf items={scopedItems} onSelect={handleSelect} />,

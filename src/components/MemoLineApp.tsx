@@ -462,11 +462,7 @@ export function MemoLineApp() {
                   type="button"
                   onClick={() => {
                     const currentFilter =
-                      viewMode === 'photos'
-                        ? 'photo'
-                        : typeFilter === 'all'
-                          ? null
-                          : typeFilter;
+                      typeFilter === 'all' ? null : typeFilter;
                     const label =
                       currentFilter === 'photo'
                         ? '照片墙'
@@ -771,11 +767,12 @@ export function MemoLineApp() {
                             } ${offsetClass}`}
                           >
                             {isPhoto && item.cover_url ? (
-                              <div className="relative w-full overflow-hidden rounded-none bg-black/[0.04] dark:bg-white/[0.05] shadow-sm">
+                              <div className="relative w-full min-h-[180px] overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm">
                                 <img
                                   src={item.cover_url}
                                   alt={item.title}
                                   loading="lazy"
+                                  decoding="async"
                                   className="w-full h-auto block object-cover transition-transform duration-500 group-hover:scale-[1.015]"
                                 />
                               </div>
@@ -853,9 +850,6 @@ export function MemoLineApp() {
                 if (cycleTypeKeys.has(typeFilter)) {
                   setQuickCycleNote('');
                   setQuickCycleOpen(true);
-                } else if (viewMode === 'photos') {
-                  setModalDefaultType('photo');
-                  setModalOpen(true);
                 } else if (typeFilter !== 'all') {
                   setModalDefaultType(typeFilter);
                   setModalOpen(true);
@@ -1150,22 +1144,33 @@ export function MemoLineApp() {
                 </button>
               </div>
 
-              {/* 居中巨幅封面 */}
+              {/* 居中巨幅封面（摄影原比例直出，零裁切） */}
               <div className="mt-5 flex justify-center">
-                <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
-                  <Cover
-                    title={inspectItem.title}
-                    coverUrl={inspectItem.cover_url}
-                    recordType={inspectItem.type}
-                    categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
-                    gallery
-                    className={
-                      inspectItem.type === 'music'
-                        ? 'w-52 aspect-square'
-                        : 'w-44 aspect-[2/3]'
-                    }
-                  />
-                </div>
+                {inspectItem.type === 'photo' && inspectItem.cover_url ? (
+                  <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] overflow-hidden bg-[#E9E7E1] dark:bg-[#171719]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={inspectItem.cover_url}
+                      alt={inspectItem.title}
+                      className="max-h-[42vh] max-w-full w-auto h-auto block object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
+                    <Cover
+                      title={inspectItem.title}
+                      coverUrl={inspectItem.cover_url}
+                      recordType={inspectItem.type}
+                      categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
+                      gallery
+                      className={
+                        inspectItem.type === 'music'
+                          ? 'w-52 aspect-square'
+                          : 'w-44 aspect-[2/3]'
+                      }
+                    />
+                  </div>
+                )}
               </div>
 
               {/* 衬线大标题 + 极简大写副信息 */}
