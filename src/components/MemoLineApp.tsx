@@ -567,7 +567,7 @@ export function MemoLineApp() {
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] text-[#111111] dark:bg-[#0B0B0C] dark:text-[#F4F3EF] selection:bg-[#002FA7] selection:text-white">
-      <div className="mx-auto max-w-md min-h-screen pb-32">
+      <div className="mx-auto max-w-md md:max-w-3xl lg:max-w-5xl xl:max-w-6xl min-h-screen pb-32">
         {/* 顶部：极简大写馆名 + 唯一几何分享图标（点击馆名呼出策展抽屉） */}
         <header className="sticky top-0 z-30 flex items-center justify-between px-6 py-5 pt-[calc(1.25rem+env(safe-area-inset-top))] bg-[#F7F6F2]/85 dark:bg-[#0B0B0C]/85 backdrop-blur-md">
           <button
@@ -1028,10 +1028,10 @@ export function MemoLineApp() {
                     </div>
 
                     <div
-                      className={`relative z-10 grid grid-cols-2 pt-10 items-start ${
+                      className={`relative z-10 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 pt-10 items-start ${
                         typeFilter === 'game'
-                          ? 'gap-x-4 gap-y-8'
-                          : 'gap-x-6 gap-y-14'
+                          ? 'gap-x-4 md:gap-x-5 gap-y-8'
+                          : 'gap-x-6 md:gap-x-7 gap-y-14'
                       }`}
                     >
                       {ordered.map((item, idx) => {
@@ -1162,7 +1162,7 @@ export function MemoLineApp() {
 
         {/* 底部：无 Tab 栏，低调纯黑微毛玻璃悬浮 "+"（拜访好友时隐藏） */}
         {!visitingFriend && (
-          <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1.5">
+          <div className="fixed bottom-[calc(1.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 md:left-auto md:right-8 md:translate-x-0 z-40 flex flex-col items-center md:items-end gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -1460,9 +1460,9 @@ export function MemoLineApp() {
             onClick={(e) => {
               if (e.target === e.currentTarget) setInspectItem(null);
             }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-6 bg-black/45 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden rounded-t-[28px] bg-[#F7F6F2] dark:bg-[#121214] shadow-2xl">
+            <div className="relative w-full max-w-md md:max-w-xl max-h-[90vh] flex flex-col overflow-hidden rounded-t-[28px] md:rounded-[28px] bg-[#F7F6F2] dark:bg-[#121214] shadow-2xl">
               <div className="shrink-0 flex items-center justify-between px-7 pt-4 pb-2">
                 <div className="w-8" />
                 <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />

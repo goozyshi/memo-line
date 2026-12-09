@@ -314,25 +314,19 @@ function PhotographyWall({
           onOpenLightbox={onOpenLightbox}
         />
       ) : (
-        <div className="grid grid-cols-2 gap-1.5 items-start">
-          {[0, 1].map((colIdx) => (
-            <div key={colIdx} className="flex flex-col gap-1.5">
-              {items
-                .filter((_, idx) => idx % 2 === colIdx)
-                .map((entry) => (
-                  <figure
-                    key={entry.archive.id}
-                    onClick={() => onOpenLightbox(entry)}
-                    className="group cursor-pointer overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out hover:shadow-md active:scale-[0.98] motion-reduce:transition-none"
-                  >
-                    <MasonryImage
-                      src={entry.archive.coverUrl}
-                      alt={entry.archive.title}
-                      className="transition-transform duration-500 ease-out group-hover:scale-[1.025]"
-                    />
-                  </figure>
-                ))}
-            </div>
+        <div className="columns-2 md:columns-3 lg:columns-4 gap-1.5 md:gap-2.5">
+          {items.map((entry) => (
+            <figure
+              key={entry.archive.id}
+              onClick={() => onOpenLightbox(entry)}
+              className="mb-1.5 md:mb-2.5 break-inside-avoid group cursor-pointer overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out hover:shadow-md active:scale-[0.98] motion-reduce:transition-none"
+            >
+              <MasonryImage
+                src={entry.archive.coverUrl}
+                alt={entry.archive.title}
+                className="transition-transform duration-500 ease-out group-hover:scale-[1.025]"
+              />
+            </figure>
           ))}
         </div>
       )}
@@ -443,7 +437,7 @@ function VinylShelf({
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(items.length).padStart(2, '0')} VINYL RECORDS
       </div>
-      <div className="grid grid-cols-2 gap-x-5 gap-y-8">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 md:gap-x-8 gap-y-8 md:gap-y-10">
         {items.map((entry, idx) => (
           <VinylCard
             key={entry.archive.id}
@@ -467,45 +461,37 @@ function Bookshelf({
   items: NormalizedEntry[];
   onSelect: (entry: NormalizedEntry) => void;
 }) {
-  const rows: NormalizedEntry[][] = [];
-  for (let i = 0; i < items.length; i += 3) {
-    rows.push(items.slice(i, i + 3));
-  }
-
   return (
     <section className="space-y-5 pb-8">
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(items.length).padStart(2, '0')} BOOKSHELF
       </div>
-      <div className="space-y-8">
-        {rows.map((row, idx) => (
+      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-x-3.5 md:gap-x-5 gap-y-8 items-end px-1">
+        {items.map((entry) => (
           <div
-            key={idx}
-            className="grid grid-cols-3 gap-3.5 items-end px-1 pb-2.5 border-b border-[#E6E3DA] dark:border-white/[0.08] shadow-[0_6px_12px_-6px_rgba(0,0,0,0.14)]"
+            key={entry.archive.id}
+            className="pb-2.5 border-b border-[#E6E3DA] dark:border-white/[0.08] shadow-[0_6px_12px_-6px_rgba(0,0,0,0.14)]"
           >
-            {row.map((entry) => (
-              <button
-                key={entry.archive.id}
-                type="button"
-                onClick={() => onSelect(entry)}
-                aria-label={entry.archive.title}
-                className="group relative w-full aspect-[2/3] overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 active:-translate-y-1 hover:shadow-md active:shadow-md motion-reduce:transition-none focus:outline-none"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={entry.archive.coverUrl}
-                  alt={entry.archive.title}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                {/* 极微弱书脊压痕 */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/20 to-transparent"
-                />
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => onSelect(entry)}
+              aria-label={entry.archive.title}
+              className="group relative block w-full aspect-[2/3] overflow-hidden rounded-none bg-[#E9E7E1] dark:bg-[#171719] shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 active:-translate-y-1 hover:shadow-md active:shadow-md motion-reduce:transition-none focus:outline-none"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={entry.archive.coverUrl}
+                alt={entry.archive.title}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+              {/* 极微弱书脊压痕 */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/20 to-transparent"
+              />
+            </button>
           </div>
         ))}
       </div>
@@ -525,7 +511,7 @@ function CinemaGallery({
 }) {
   return (
     <section className="pb-24">
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-5">
         {items.map((entry) => {
           const { archive, raw } = entry;
           const statusBadge =
@@ -589,7 +575,7 @@ function GameShowcase({
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(items.length).padStart(2, '0')} GAME COLLECTION
       </div>
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 md:gap-5">
         {items.map((entry) => {
           const { archive } = entry;
           const badgeParts = [
@@ -685,54 +671,50 @@ function MixedCoverWall({
       <div className="text-[10px] tracking-[0.2em] uppercase tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
         {String(publicItems.length).padStart(2, '0')} WORKS
       </div>
-      <div className="grid grid-cols-3 gap-x-2 gap-y-3 items-start">
-        {columns.map((col, colIdx) => (
-          <div key={colIdx} className="flex flex-col gap-3">
-            {col.map((entry) => {
-              const { archive } = entry;
-              const cat = archive.category;
-              const aspect =
-                cat === 'music'
-                  ? 'aspect-square'
-                  : cat === 'game'
-                    ? 'aspect-[3/4]'
-                    : cat === 'book' || cat === 'movie'
-                      ? 'aspect-[2/3]'
-                      : 'aspect-[4/5]';
-              const titleIsDate = /^\d{4}[.-]\d{2}([.-]\d{2})?$/.test(archive.title.trim());
-              const metaText = [
-                MIXED_CATEGORY_LABELS[cat],
-                titleIsDate ? '' : formatShortDate(archive.date),
-              ]
-                .filter(Boolean)
-                .join(' · ');
-              return (
-                <button
-                  key={archive.id}
-                  type="button"
-                  onClick={() => onSelect(entry)}
-                  aria-label={archive.title}
-                  className="block w-full text-left group focus:outline-none"
-                >
-                  <div className="overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out group-hover:shadow-md group-active:scale-[0.98] motion-reduce:transition-none">
-                    <MasonryImage
-                      src={archive.coverUrl}
-                      alt={archive.title}
-                      placeholderAspect={aspect}
-                      className="transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-                    />
-                  </div>
-                  <p className="mt-1.5 text-[11px] font-medium leading-tight truncate text-[#111111] dark:text-[#F4F3EF]">
-                    {archive.title}
-                  </p>
-                  <p className="mt-0.5 text-[10px] leading-tight truncate text-[#767570] dark:text-[#8E8D88]">
-                    {metaText}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        ))}
+      <div className="columns-3 sm:columns-4 md:columns-5 lg:columns-6 gap-2.5 md:gap-4">
+        {publicItems.map((entry) => {
+          const { archive } = entry;
+          const cat = archive.category;
+          const aspect =
+            cat === 'music'
+              ? 'aspect-square'
+              : cat === 'game'
+                ? 'aspect-[3/4]'
+                : cat === 'book' || cat === 'movie'
+                  ? 'aspect-[2/3]'
+                  : 'aspect-[4/5]';
+          const titleIsDate = /^\d{4}[.-]\d{2}([.-]\d{2})?$/.test(archive.title.trim());
+          const metaText = [
+            MIXED_CATEGORY_LABELS[cat],
+            titleIsDate ? '' : formatShortDate(archive.date),
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          return (
+            <button
+              key={archive.id}
+              type="button"
+              onClick={() => onSelect(entry)}
+              aria-label={archive.title}
+              className="block w-full mb-3.5 md:mb-5 break-inside-avoid text-left group focus:outline-none"
+            >
+              <div className="overflow-hidden rounded-none shadow-sm transition-all duration-300 ease-out group-hover:shadow-md group-active:scale-[0.98] motion-reduce:transition-none">
+                <MasonryImage
+                  src={archive.coverUrl}
+                  alt={archive.title}
+                  placeholderAspect={aspect}
+                  className="transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] font-medium leading-tight truncate text-[#111111] dark:text-[#F4F3EF]">
+                {archive.title}
+              </p>
+              <p className="mt-0.5 text-[10px] leading-tight truncate text-[#767570] dark:text-[#8E8D88]">
+                {metaText}
+              </p>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
