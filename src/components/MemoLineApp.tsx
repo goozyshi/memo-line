@@ -822,30 +822,47 @@ export function MemoLineApp() {
                 );
               })}
             </nav>
-
-            {viewMode === 'stats' && !activeCustomType?.is_cycle && (
-              <button
-                type="button"
-                onClick={() =>
-                  setReviewSubView((v) => (v === 'stats' ? 'tier' : 'stats'))
-                }
-                aria-label={
-                  reviewSubView === 'stats' ? '切换节奏榜' : '切换时间温度计'
-                }
-                title={reviewSubView === 'stats' ? '节奏榜' : '时间温度计'}
-                className="absolute right-4 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
-              >
-                {reviewSubView === 'stats' ? (
-                  <Trophy className="w-[17px] h-[17px] stroke-[1.65]" />
-                ) : (
-                  <BarChart3 className="w-[17px] h-[17px] stroke-[1.65]" />
-                )}
-              </button>
-            )}
           </div>
         )}
 
         <main className="px-6 pt-2">
+          {viewMode === 'stats' && !activeCustomType?.is_cycle && (
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88] tabular-nums">
+                {filtered.length} WORKS
+              </span>
+              <div
+                role="group"
+                aria-label="回顾视图切换"
+                className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-black/[0.05] dark:bg-white/[0.08]"
+              >
+                <button
+                  type="button"
+                  aria-pressed={reviewSubView === 'stats'}
+                  onClick={() => setReviewSubView('stats')}
+                  className={`px-3 py-1 rounded-[6px] text-[12px] tracking-[0.04em] transition-all ${
+                    reviewSubView === 'stats'
+                      ? 'bg-white dark:bg-[#242428] text-[#111111] dark:text-[#F4F3EF] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6B6963] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                  }`}
+                >
+                  统计
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={reviewSubView === 'tier'}
+                  onClick={() => setReviewSubView('tier')}
+                  className={`px-3 py-1 rounded-[6px] text-[12px] tracking-[0.04em] transition-all ${
+                    reviewSubView === 'tier'
+                      ? 'bg-white dark:bg-[#242428] text-[#111111] dark:text-[#F4F3EF] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6B6963] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                  }`}
+                >
+                  节奏榜
+                </button>
+              </div>
+            </div>
+          )}
           {(viewMode === 'gallery' || viewMode === 'photos') &&
             !cycleTypeKeys.has(typeFilter) && (
               <div className="mb-3 flex items-center justify-between">

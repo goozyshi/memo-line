@@ -646,33 +646,109 @@ export function StatsView({
 
       {/* 年度精选 Top Picks */}
       {topPicks.length > 0 && (
-        <section className="space-y-4">
+        <section className="space-y-5">
           <div className="flex items-baseline justify-between">
             <div>
               <p className="text-[10px] tracking-[0.22em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                 {selectedYear} TOP PICKS
               </p>
-              <h2 className="mt-0.5 font-serif text-xl tracking-[-0.01em] text-[#111111] dark:text-[#F4F3EF]">
+              <h2 className="mt-0.5 font-serif text-xl md:text-2xl tracking-[-0.01em] text-[#111111] dark:text-[#F4F3EF]">
                 年度精选
               </h2>
             </div>
-            <span className="text-[11px] tabular-nums text-[#5C5B57] dark:text-[#A1A09A]">
+            <span className="font-mono text-[11px] tabular-nums tracking-[0.12em] text-[#5C5B57] dark:text-[#A1A09A]">
               S / A · {String(topPicks.length).padStart(2, '0')}
             </span>
           </div>
 
-          <div className="relative -mx-6">
-            <div className="no-scrollbar px-6 pr-12 flex items-start gap-4 overflow-x-auto pb-2">
+          {topPicks.length === 1 ? (
+            (() => {
+              const item = topPicks[0];
+              const catLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
+              const catCode =
+                item.type === 'book'
+                  ? 'BOOK'
+                  : item.type === 'movie_tv'
+                    ? 'CINEMA'
+                    : item.type === 'game'
+                      ? 'GAME'
+                      : item.type === 'music'
+                        ? 'MUSIC'
+                        : item.type === 'photo'
+                          ? 'PHOTO'
+                          : 'ARCHIVE';
+              return (
+                <button
+                  type="button"
+                  onClick={() => onSelectRecord(item)}
+                  className="group w-full text-left rounded-xl border border-black/[0.06] dark:border-white/[0.08] bg-black/[0.018] dark:bg-white/[0.025] p-5 md:p-8 flex flex-col md:flex-row items-center md:items-center gap-6 md:gap-10 hover:border-black/[0.14] dark:hover:border-white/[0.16] transition-all"
+                >
+                  <div className="relative shrink-0 w-44 sm:w-52 md:w-56 lg:w-64 rounded-sm overflow-hidden shadow-[0_18px_42px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.55)]">
+                    <Cover
+                      title={item.title}
+                      coverUrl={item.cover_url}
+                      recordType={item.type}
+                      categoryLabel={catLabel}
+                      gallery
+                      className={
+                        item.type === 'music'
+                          ? 'w-full aspect-square transition-transform duration-500 group-hover:scale-[1.02]'
+                          : 'w-full aspect-[2/3] transition-transform duration-500 group-hover:scale-[1.02]'
+                      }
+                    />
+                    {item.tier && (
+                      <span className="absolute top-3 left-3 inline-flex items-stretch border border-white/30 bg-[#111111]/85 backdrop-blur-sm text-[#F7F6F2] shadow-sm">
+                        <span className="px-1.5 py-0.5 font-mono text-[8px] tracking-[0.18em] uppercase border-r border-white/25 flex items-center text-white/75">
+                          TIER
+                        </span>
+                        <span className="px-2 py-0.5 font-serif text-xs font-semibold leading-none flex items-center">
+                          {item.tier}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0 text-center md:text-left space-y-2.5 md:space-y-3">
+                    <p className="font-mono text-[10px] tracking-[0.22em] uppercase text-[#767570] dark:text-[#8E8D88]">
+                      {selectedYear} SPOTLIGHT · {catCode}
+                      {item.tier ? ` · TIER ${item.tier}` : ''}
+                    </p>
+                    <h3 className="font-serif text-2xl md:text-3xl lg:text-4xl leading-[1.18] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF] group-hover:text-[#002FA7] dark:group-hover:text-[#6B8FFF] transition-colors">
+                      {item.title}
+                    </h3>
+                    {item.notes && (
+                      <p className="text-[13px] md:text-[15px] leading-[1.8] font-light text-[#4A4945] dark:text-[#B5B4AE] line-clamp-3 max-w-xl">
+                        {item.notes}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })()
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-7">
               {topPicks.map((item) => {
                 const catLabel = RECORD_TYPE_LABEL[item.type] ?? '记录';
+                const catCode =
+                  item.type === 'book'
+                    ? 'BOOK'
+                    : item.type === 'movie_tv'
+                      ? 'CINEMA'
+                      : item.type === 'game'
+                        ? 'GAME'
+                        : item.type === 'music'
+                          ? 'MUSIC'
+                          : item.type === 'photo'
+                            ? 'PHOTO'
+                            : 'ARCHIVE';
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onSelectRecord(item)}
-                    className="shrink-0 w-28 text-left group"
+                    className="w-full text-left group flex flex-col"
                   >
-                    <div className="relative rounded-sm overflow-hidden shadow-[0_12px_28px_rgba(0,0,0,0.09)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
+                    <div className="relative w-full rounded-sm overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.1)] dark:shadow-[0_14px_34px_rgba(0,0,0,0.5)]">
                       <Cover
                         title={item.title}
                         coverUrl={item.cover_url}
@@ -681,32 +757,33 @@ export function StatsView({
                         gallery
                         className={
                           item.type === 'music'
-                            ? 'w-28 aspect-square'
-                            : 'w-28 aspect-[2/3]'
+                            ? 'w-full aspect-square transition-transform duration-500 group-hover:scale-[1.02]'
+                            : 'w-full aspect-[2/3] transition-transform duration-500 group-hover:scale-[1.02]'
                         }
                       />
                       {item.tier && (
-                        <span className="absolute top-2 left-2 px-1.5 py-0.5 bg-[#111111]/80 text-[#F7F6F2] text-[10px] font-semibold tracking-[0.08em]">
-                          {item.tier}
+                        <span className="absolute top-2.5 left-2.5 inline-flex items-stretch border border-white/30 bg-[#111111]/85 backdrop-blur-sm text-[#F7F6F2] shadow-sm">
+                          <span className="px-1.5 py-0.5 font-mono text-[8px] tracking-[0.16em] uppercase border-r border-white/25 flex items-center text-white/75">
+                            TIER
+                          </span>
+                          <span className="px-1.5 py-0.5 font-serif text-[11px] font-semibold leading-none flex items-center">
+                            {item.tier}
+                          </span>
                         </span>
                       )}
                     </div>
-                    <p className="mt-2.5 text-xs font-medium truncate text-[#111111] dark:text-[#F4F3EF] group-hover:text-[#002FA7] dark:group-hover:text-[#6B8FFF] transition-colors">
+                    <p className="mt-3 font-serif text-base md:text-lg lg:text-xl leading-snug tracking-[-0.01em] line-clamp-2 text-[#111111] dark:text-[#F4F3EF] group-hover:text-[#002FA7] dark:group-hover:text-[#6B8FFF] transition-colors">
                       {item.title}
                     </p>
-                    <p className="text-[10px] tracking-[0.1em] text-[#5C5B57] dark:text-[#A1A09A]">
-                      {catLabel}
+                    <p className="mt-1 font-mono text-[10px] tracking-[0.16em] uppercase text-[#6B6963] dark:text-[#8E8D88]">
+                      {catCode}
+                      {item.tier ? ` · TIER ${item.tier}` : ''}
                     </p>
                   </button>
                 );
               })}
             </div>
-            {/* 右侧透明渐变遮罩，提示可横向滑动 */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#F7F6F2] dark:from-[#0B0B0C] to-transparent"
-            />
-          </div>
+          )}
         </section>
       )}
 
