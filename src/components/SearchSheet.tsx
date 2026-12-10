@@ -5,13 +5,18 @@ import { Search, X } from 'lucide-react';
 import { Cover } from './Cover';
 import {
   RECORD_TYPES,
+  TIER_LIST,
   getStatusLabel,
   getTypeLabel,
   type CustomType,
   type RecordStatus,
   type RecordType,
+  type Tier,
   type TimelineRecord,
 } from '@/lib/types';
+
+const RECENT_QUERIES_KEY = 'memo-line:recent-search-queries';
+const RECENT_VIEWED_KEY = 'memo-line:recent-viewed-ids';
 
 interface SearchSheetProps {
   open: boolean;
@@ -43,9 +48,41 @@ export function SearchSheet({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<RecordStatus | 'all'>(initialStatus);
   const [typeFilter, setTypeFilter] = useState<RecordType | 'all'>('all');
+  const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all');
   const [yearFilter, setYearFilter] = useState<string>('all');
   const [tagFilter, setTagFilter] = useState<string | null>(initialTag);
+  const [recentQueries, setRecentQueries] = useState<string[]>([]);
+  const [recentViewedIds, setRecentViewedIds] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    try {
+      const rq = JSON.parse(localStorage.getItem(RECENT_QUERIES_KEY) || '[]');
+      const rv = JSON.parse(localStorage.getItem(RECENT_VIEWED_KEY) || '[]');
+      if (Array.isArray(rq)) setRecentQueries(rq.slice(0, 5));
+      if (Array.isArray(rv)) setRecentViewedIds(rv.slice(0, 5));
+    } catch {
+      // ignore storage errors
+    }
+  }, [open]);
+
+  const recordRecentSelection = (item: TimelineRecord) => {
+    if (typeof window === 'undefined') return;
+    const q = query.trim();
+    if (q) {
+      const nextQ = [q, ...recentQueries.filter((x) => x !== q)].slice(0, 5);
+      setRecentQueries(nextQ);
+      try {
+        localStorage.setItem(RECENT_QUERIES_KEY, JSON.stringify(nextQ));
+      } catch {}
+    }
+    const nextV = [item.id, ...recentViewedIds.filter((x) => x !== item.id)].slice(0, 5);
+    setRecentViewedIds(nextV);
+    try {
+      localStorage.setItem(RECENT_VIEWED_KEY, JSON.stringify(nextV));
+    } catch {}
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -109,6 +146,7 @@ export function SearchSheet({
     return searchableRecords.filter((r) => {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
+      if (tierFilter !== 'all' && r.tier !== tierFilter) return false;
       if (yearFilter !== 'all') {
         const dateStr = r.completed_at || r.created_at?.slice(0, 10) || '';
         if (!dateStr.startsWith(yearFilter)) return false;
@@ -121,12 +159,20 @@ export function SearchSheet({
       }
       return true;
     });
-  }, [searchableRecords, query, statusFilter, typeFilter, yearFilter, tagFilter]);
+  }, [searchableRecords, query, statusFilter, typeFilter, tierFilter, yearFilter, tagFilter]);
+
+  const recentViewedRecords = useMemo(() => {
+    const map = new Map(searchableRecords.map((r) => [r.id, r]));
+    return recentViewedIds
+      .map((id) => map.get(id))
+      .filter((r): r is TimelineRecord => Boolean(r));
+  }, [searchableRecords, recentViewedIds]);
 
   const hasActiveFilter =
     Boolean(query.trim()) ||
     statusFilter !== 'all' ||
     typeFilter !== 'all' ||
+    tierFilter !== 'all' ||
     yearFilter !== 'all' ||
     Boolean(tagFilter);
 
@@ -301,6 +347,81 @@ export function SearchSheet({
             </div>
           )}
 
+          {/* 评级过滤 */}
+          <div className="space-y-2">
+            <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+              评级
+            </span>
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <button
+                type="button"
+                onClick={() => setTierFilter('all')}
+                className={chipClass(tierFilter === 'all')}
+              >
+                全部
+              </button>
+              {TIER_LIST.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTierFilter(tierFilter === t ? 'all' : t)}
+                  className={chipClass(tierFilter === t)}
+                >
+                  {t} 级
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 最近搜索 / 最近浏览 */}
+          {!hasActiveFilter &&
+            (recentQueries.length > 0 || recentViewedRecords.length > 0) && (
+              <div className="space-y-2.5">
+                {recentQueries.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                      最近搜索
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {recentQueries.map((rq) => (
+                        <button
+                          key={rq}
+                          type="button"
+                          onClick={() => setQuery(rq)}
+                          className="px-2.5 py-1 rounded-full text-xs bg-black/[0.045] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]"
+                        >
+                          {rq}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {recentViewedRecords.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                      最近浏览
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {recentViewedRecords.map((rv) => (
+                        <button
+                          key={rv.id}
+                          type="button"
+                          onClick={() => {
+                            recordRecentSelection(rv);
+                            onClose();
+                            onSelectRecord(rv);
+                          }}
+                          className="max-w-[160px] truncate px-2.5 py-1 rounded-full text-xs border border-black/10 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]"
+                        >
+                          {rv.title}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
           {/* 高频标签 */}
           {topTags.length > 0 && (
             <div className="space-y-2">
@@ -352,6 +473,7 @@ export function SearchSheet({
                       key={item.id}
                       type="button"
                       onClick={() => {
+                        recordRecentSelection(item);
                         onClose();
                         onSelectRecord(item);
                       }}
