@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ImagePlus, Search, Trash2, Trophy, X } from 'lucide-react';
 import { Cover } from './Cover';
-import { extractPhotoDate, uploadPhotoToStorage } from '@/lib/storage';
+import { extractPhotoDateMeta, uploadPhotoToStorage } from '@/lib/storage';
 import {
   RECORD_TYPES,
   TIER_LIST,
@@ -94,6 +94,8 @@ export function RecordModal({
   );
   const [dateTouched, setDateTouched] = useState(false);
   const [photoDates, setPhotoDates] = useState<Record<string, string>>({});
+  const [photoDateSources, setPhotoDateSources] = useState<Record<string, 'exif' | 'file'>>({});
+  const [photoNotes, setPhotoNotes] = useState<Record<string, string>>({});
   const [tagsInput, setTagsInput] = useState((initial?.tags ?? []).join(' '));
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [coverUrl, setCoverUrl] = useState<string | null>(initial?.cover_url ?? null);
@@ -105,9 +107,6 @@ export function RecordModal({
   );
   const [metadata, setMetadata] = useState(initial?.metadata ?? {});
   const [platform, setPlatform] = useState(initial?.metadata?.platform ?? '');
-  const [subtitleInput, setSubtitleInput] = useState(
-    initial?.metadata?.original_title ?? ''
-  );
   const [playHours, setPlayHours] = useState(
     typeof initial?.metadata?.play_hours === 'number' && initial.metadata.play_hours > 0
       ? String(initial.metadata.play_hours)
@@ -146,7 +145,6 @@ export function RecordModal({
     setCoverSource(initial?.cover_source ?? (initial?.cover_url ? 'external' : 'none'));
     setMetadata(initial?.metadata ?? {});
     setPlatform(initial?.metadata?.platform ?? '');
-    setSubtitleInput(initial?.metadata?.original_title ?? '');
     setPlayHours(
       typeof initial?.metadata?.play_hours === 'number' && initial.metadata.play_hours > 0
         ? String(initial.metadata.play_hours)
@@ -229,16 +227,16 @@ export function RecordModal({
     setUploading(true);
     try {
       const maxEdge = recordType === 'photo' ? 2048 : 960;
-      const uploaded: { url: string; date: string | null }[] = [];
+      const uploaded: { url: string; date: string | null; source: 'exif' | 'file' }[] = [];
       for (const file of files) {
-        const photoDate = await extractPhotoDate(file);
+        const meta = await extractPhotoDateMeta(file);
         try {
           const publicUrl = await uploadPhotoToStorage(file, userId, maxEdge);
-          uploaded.push({ url: publicUrl, date: photoDate });
+          uploaded.push({ url: publicUrl, date: meta.date, source: meta.source });
         } catch {
           try {
             const dataUrl = await compressImageToDataUrl(file);
-            uploaded.push({ url: dataUrl, date: photoDate });
+            uploaded.push({ url: dataUrl, date: meta.date, source: meta.source });
           } catch {
             // Skip invalid image
           }
@@ -247,10 +245,13 @@ export function RecordModal({
       if (uploaded.length > 0) {
         const urls = uploaded.map((u) => u.url);
         const dateMap: Record<string, string> = {};
+        const sourceMap: Record<string, 'exif' | 'file'> = {};
         for (const u of uploaded) {
           if (u.date) dateMap[u.url] = u.date;
+          sourceMap[u.url] = u.source;
         }
         setPhotoDates((prev) => ({ ...prev, ...dateMap }));
+        setPhotoDateSources((prev) => ({ ...prev, ...sourceMap }));
 
         if (!isEditing && !dateTouched) {
           const firstDate = uploaded.find((u) => u.date)?.date;
@@ -271,7 +272,8 @@ export function RecordModal({
     }
   }
 
-  async function submitRecord(continueAfter: boolean) {
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
     const finalTitle =
       title.trim() ||
       (isPhotoMode
@@ -295,23 +297,14 @@ export function RecordModal({
               tier: null,
               completed_at: itemDate,
               tags: [],
-              notes: notes.trim() || null,
+              notes: (photoNotes[url] ?? notes).trim() || null,
               cover_url: url,
               cover_source: 'uploaded',
               metadata: {},
             };
           })
         );
-        if (continueAfter) {
-          setTitle('');
-          setNotes('');
-          setPhotoUrls([]);
-          setCoverUrl(null);
-          setCoverSource('none');
-          setPhotoDates({});
-        } else {
-          onClose();
-        }
+        onClose();
       } finally {
         setSaving(false);
       }
@@ -326,11 +319,7 @@ export function RecordModal({
         .map((t) => t.trim())
         .filter(Boolean);
 
-      const nextMetadata = { ...metadata, user_overridden: true };
-      const trimmedSubtitle = subtitleInput.trim();
-      if (trimmedSubtitle) nextMetadata.original_title = trimmedSubtitle;
-      else delete nextMetadata.original_title;
-
+      const nextMetadata = { ...metadata };
       if (recordType === 'game') {
         const trimmedPlatform = platform.trim();
         if (trimmedPlatform) nextMetadata.platform = trimmedPlatform;
@@ -360,35 +349,10 @@ export function RecordModal({
         cover_source: coverUrl ? coverSource : 'none',
         metadata: nextMetadata,
       });
-      if (continueAfter && !isEditing) {
-        setQuery('');
-        setCandidates([]);
-        setTitle('');
-        setSubtitleInput('');
-        setNotes('');
-        setTagsInput('');
-        setTier(null);
-        setCoverUrl(null);
-        setCoverSource('none');
-        setPhotoUrls([]);
-        setMetadata({});
-        setPlatform('');
-        setPlayHours('');
-        setAllAchievements(false);
-        if (!isPhotoMode && !isCycleMode) {
-          setStep('search');
-        }
-      } else {
-        onClose();
-      }
+      onClose();
     } finally {
       setSaving(false);
     }
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    await submitRecord(false);
   }
 
   return (
@@ -557,32 +521,91 @@ export function RecordModal({
               )}
             </button>
 
-            <div className="flex items-end gap-4">
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="标题（可选，默认使用日期）"
-                className="flex-1 min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
-              />
-              <input
-                type="date"
-                value={completedAt}
-                aria-label="日期"
-                onChange={(e) => {
-                  setCompletedAt(e.target.value);
-                  setDateTouched(true);
-                }}
-                className="min-h-[44px] appearance-none bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-xs tabular-nums text-[#3A3A38] dark:text-[#C8C7C2] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors [&::-webkit-calendar-picker-indicator]:opacity-35 [&::-webkit-calendar-picker-indicator]:hover:opacity-75 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-              />
-            </div>
+            {/* T3: 多图轻量批量编辑态（每张可独立修改日期、填备注，EXIF 失败标注来自文件时间） */}
+            {photoUrls.length > 1 ? (
+              <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1">
+                <p className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                  批量编辑 · {photoUrls.length} 张照片
+                </p>
+                {photoUrls.map((url, idx) => {
+                  const isFileFallback = photoDateSources[url] === 'file';
+                  return (
+                    <div
+                      key={url}
+                      className="flex items-start gap-3 py-2 border-b border-black/[0.06] dark:border-white/[0.08]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`照片 ${idx + 1}`}
+                        className="w-12 h-12 object-cover shrink-0 bg-black/[0.04]"
+                      />
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="date"
+                            value={photoDates[url] ?? completedAt}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPhotoDates((prev) => ({ ...prev, [url]: val }));
+                              setPhotoDateSources((prev) => ({ ...prev, [url]: 'exif' }));
+                            }}
+                            aria-label={`照片 ${idx + 1} 日期`}
+                            className={`text-xs tabular-nums bg-transparent border-b outline-none py-0.5 ${
+                              isFileFallback
+                                ? 'border-amber-500/60 text-amber-700 dark:text-amber-400'
+                                : 'border-black/15 dark:border-white/15 text-[#3A3A38] dark:text-[#C8C7C2]'
+                            }`}
+                          />
+                          {isFileFallback && (
+                            <span className="text-[10px] text-amber-700 dark:text-amber-400">
+                              来自文件时间
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          value={photoNotes[url] ?? ''}
+                          onChange={(e) =>
+                            setPhotoNotes((prev) => ({ ...prev, [url]: e.target.value }))
+                          }
+                          placeholder="写一句这张照片的备注（可选）"
+                          className="w-full text-xs bg-transparent border-b border-black/10 dark:border-white/10 py-1 outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF]"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <>
+                <div className="flex items-end gap-4">
+                  <input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="标题（可选，默认使用日期）"
+                    className="flex-1 min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
+                  />
+                  <input
+                    type="date"
+                    value={completedAt}
+                    aria-label="日期"
+                    onChange={(e) => {
+                      setCompletedAt(e.target.value);
+                      setDateTouched(true);
+                    }}
+                    className="min-h-[44px] appearance-none bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-xs tabular-nums text-[#3A3A38] dark:text-[#C8C7C2] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors [&::-webkit-calendar-picker-indicator]:opacity-35 [&::-webkit-calendar-picker-indicator]:hover:opacity-75 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                  />
+                </div>
 
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="写一句拍摄心情或地点（可选）"
-              className="w-full bg-transparent border-b border-black/15 dark:border-white/15 py-2.5 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] resize-none transition-colors"
-            />
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="写一句拍摄心情或地点（可选）"
+                  className="w-full bg-transparent border-b border-black/15 dark:border-white/15 py-2.5 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] resize-none transition-colors"
+                />
+              </>
+            )}
 
             <div className="flex items-center justify-between pt-2">
               {isEditing && onDelete && initial?.id ? (
@@ -799,13 +822,6 @@ export function RecordModal({
             )}
 
             <input
-              value={subtitleInput}
-              onChange={(e) => setSubtitleInput(e.target.value)}
-              placeholder="副标题 / 原名 / 作者（可选）"
-              className="w-full min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
-            />
-
-            <input
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="标签（空格分隔）"
@@ -843,25 +859,13 @@ export function RecordModal({
                 </button>
               )}
 
-              <div className="flex items-center gap-2">
-                {!isEditing && (
-                  <button
-                    type="button"
-                    disabled={saving || !title.trim()}
-                    onClick={() => submitRecord(true)}
-                    className="min-h-[44px] rounded-full border border-black/15 dark:border-white/20 px-4 text-xs tracking-[0.12em] text-[#111111] dark:text-[#F4F3EF] hover:border-[#111111] dark:hover:border-[#F4F3EF] disabled:opacity-40 transition"
-                  >
-                    保存并继续
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={saving || !title.trim()}
-                  className="min-h-[44px] rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] px-7 text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-40 transition"
-                >
-                  {saving ? '保存中...' : '保存'}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={saving || !title.trim()}
+                className="min-h-[44px] rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] px-7 text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-40 transition"
+              >
+                {saving ? '保存中...' : '保存'}
+              </button>
             </div>
           </form>
         )}

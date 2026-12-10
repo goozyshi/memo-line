@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Link2, LogOut, Pause, Pencil, Play, Search, Users, X } from 'lucide-react';
+import { BarChart3, Download, Link2, LogOut, Pause, Pencil, Play, Search, Trophy, Users, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deletePhotoFromStorage, resolveSignedUrls, toCanonicalStorageUrl } from '@/lib/storage';
 import { AuthGate } from './AuthGate';
@@ -71,6 +71,8 @@ export function MemoLineApp() {
   const [loading, setLoading] = useState(false);
 
   const [viewMode, setViewMode] = useState<'gallery' | 'photos' | 'tier' | 'stats'>('gallery');
+  const [timelineLayout, setTimelineLayout] = useState<'timeline' | 'wall'>('timeline');
+  const [reviewSubView, setReviewSubView] = useState<'stats' | 'tier'>('stats');
   const [typeFilter, setTypeFilter] = useState<RecordType | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<RecordStatus | 'all'>('all');
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -81,6 +83,7 @@ export function MemoLineApp() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inspectItem, setInspectItem] = useState<TimelineRecord | null>(null);
+  const [noteExpanded, setNoteExpanded] = useState(false);
   const [musicPreview, setMusicPreview] = useState<{
     url: string | null;
     trackName: string | null;
@@ -105,27 +108,13 @@ export function MemoLineApp() {
   const [modalDefaultType, setModalDefaultType] = useState<RecordType>('movie_tv');
   const [quickCycleOpen, setQuickCycleOpen] = useState(false);
   const [quickCycleNote, setQuickCycleNote] = useState('');
+  const [quickCycleIntensity, setQuickCycleIntensity] = useState<number>(3);
+  const [quickCycleSymptoms, setQuickCycleSymptoms] = useState<string[]>([]);
   const [quickCycleSaving, setQuickCycleSaving] = useState(false);
-  const [toast, setToast] = useState<{
-    message: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-
-  const showToast = useCallback(
-    (message: string, actionLabel?: string, onAction?: () => void) => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      setToast({ message, actionLabel, onAction });
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null);
-        toastTimerRef.current = null;
-      }, 4200);
-    },
-    []
-  );
+  const [p1Toast, setP1Toast] = useState<string | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; lock?: 'x' | 'y' } | null>(null);
+  const inspectScrollRef = useRef<HTMLDivElement | null>(null);
+  const prevBookStatusRef = useRef<Record<string, RecordStatus>>({});
 
   const openSearch = useCallback((opts?: { status?: RecordStatus | 'all'; tag?: string | null }) => {
     setSearchInitialStatus(opts?.status ?? 'all');
@@ -381,47 +370,22 @@ export function MemoLineApp() {
     const isTopTier = (r: TimelineRecord) => r.tier === 'S' || r.tier === 'A';
 
     const candidates = nonCycle.filter((r) => isOlderThan30Days(r) || isTopTier(r));
-    const daySeed = now.getFullYear() * 366 + now.getMonth() * 31 + now.getDate();
-
-    if (candidates.length > 0) {
-      // 优先展示 S/A 级旧藏，其次 30 天前记录，按日期稳定轮换取 1–3 条
-      const ranked = [...candidates].sort((a, b) => {
-        const score = (r: TimelineRecord) =>
-          (r.tier === 'S' ? 4 : r.tier === 'A' ? 2 : 0) + (isOlderThan30Days(r) ? 1 : 0);
-        return score(b) - score(a);
-      });
-      const start = ranked.length > 3 ? daySeed % ranked.length : 0;
-      const picked: TimelineRecord[] = [];
-      for (let i = 0; i < Math.min(3, ranked.length); i++) {
-        picked.push(ranked[(start + i) % ranked.length]);
-      }
-      return { mode: 'archive_pick', items: picked };
-    }
-
-    // 第三级降级兜底：本周新藏 / 最近最高评级 / 7 天前随机一条（同日稳定，永不空白）
-    if (nonCycle.length === 0) {
+    if (candidates.length === 0) {
       return { mode: 'archive_pick', items: [] };
     }
-    const tierWeight: Record<string, number> = { S: 5, A: 4, B: 3, C: 2, D: 1 };
-    const sevenDaysCutoff = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-    const older7 = nonCycle.filter((r) => {
-      const ds = r.completed_at || r.created_at?.slice(0, 10);
-      if (!ds) return false;
-      const t = Date.parse(ds);
-      return !Number.isNaN(t) && t <= sevenDaysCutoff;
+    // 优先展示 S/A 级旧藏，其次 30 天前记录，按日期稳定轮换取 1–3 条
+    const ranked = [...candidates].sort((a, b) => {
+      const score = (r: TimelineRecord) =>
+        (r.tier === 'S' ? 4 : r.tier === 'A' ? 2 : 0) + (isOlderThan30Days(r) ? 1 : 0);
+      return score(b) - score(a);
     });
-    const fallbackPool =
-      older7.length > 0
-        ? older7
-        : [...nonCycle].sort(
-            (a, b) => (tierWeight[b.tier ?? ''] ?? 0) - (tierWeight[a.tier ?? ''] ?? 0)
-          );
-    const start = fallbackPool.length > 3 ? daySeed % fallbackPool.length : 0;
-    const fallbackPicked: TimelineRecord[] = [];
-    for (let i = 0; i < Math.min(3, fallbackPool.length); i++) {
-      fallbackPicked.push(fallbackPool[(start + i) % fallbackPool.length]);
+    const daySeed = now.getFullYear() * 366 + now.getMonth() * 31 + now.getDate();
+    const start = ranked.length > 3 ? daySeed % ranked.length : 0;
+    const picked: TimelineRecord[] = [];
+    for (let i = 0; i < Math.min(3, ranked.length); i++) {
+      picked.push(ranked[(start + i) % ranked.length]);
     }
-    return { mode: 'archive_pick', items: fallbackPicked };
+    return { mode: 'archive_pick', items: picked };
   }, [records, viewMode, typeFilter, statusFilter, tagFilter, cycleTypeKeys]);
 
   const groupedByMonth = useMemo(() => {
@@ -456,36 +420,18 @@ export function MemoLineApp() {
       ...rest,
       cover_url: toCanonicalStorageUrl(rest.cover_url),
     };
-    let savedRow: TimelineRecord | null = null;
     if (id) {
-      const { data } = await supabase
-        .from('records')
-        .update(normalized)
-        .eq('id', id)
-        .select()
-        .single();
-      savedRow = (data as TimelineRecord | null) ?? null;
+      await supabase.from('records').update(normalized).eq('id', id);
     } else {
-      const { data } = await supabase
-        .from('records')
-        .insert({ ...normalized, user_id: userId })
-        .select()
-        .single();
-      savedRow = (data as TimelineRecord | null) ?? null;
+      await supabase.from('records').insert({ ...normalized, user_id: userId });
     }
     await fetchAll();
-    if (savedRow) {
-      const resolved = savedRow;
-      showToast(id ? '已更新档案' : '已收入档案馆', '查看', () => {
-        setInspectItem(resolved);
-      });
-    }
   }
 
   async function handleSaveMany(payloads: Omit<TimelineRecord, 'id'>[]) {
     if (!userId || visitingFriend || payloads.length === 0) return;
     const supabase = createClient();
-    const { data } = await supabase
+    await supabase
       .from('records')
       .insert(
         payloads.map((p) => ({
@@ -493,13 +439,8 @@ export function MemoLineApp() {
           cover_url: toCanonicalStorageUrl(p.cover_url),
           user_id: userId,
         }))
-      )
-      .select();
+      );
     await fetchAll();
-    const first = (data as TimelineRecord[] | null)?.[0];
-    showToast(`已收入 ${payloads.length} 条档案`, first ? '查看' : undefined, first ? () => {
-      setInspectItem(first);
-    } : undefined);
   }
 
   async function handleChangeTier(id: string, nextTier: Tier | null) {
@@ -837,154 +778,118 @@ export function MemoLineApp() {
           />
         )}
 
-        {/* 视图切换 Tab：时间线 / 照片 / 节奏榜 / 回顾（周期页隐藏） */}
+        {/* 视图切换 Tab：时间轴 / 回顾（周期页隐藏）；局部布局切换图标放同行右侧，0 额外垂直占位且不挤占顶部标题 */}
         {!cycleTypeKeys.has(typeFilter) && (
-          <nav
-            role="tablist"
-            aria-label="视图切换"
-            className="flex items-center justify-center gap-7 px-6 pb-3"
-          >
-            {(
-              [
-                { id: 'gallery', label: '时间轴' },
-                { id: 'photos', label: '展示墙' },
-                { id: 'tier', label: '节奏榜' },
-                { id: 'stats', label: '回顾' },
-              ] as const
-            ).map((tab) => {
-              const active = viewMode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setViewMode(tab.id);
-                    if (
-                      tab.id === 'tier' &&
-                      (typeFilter === 'photo' ||
-                        typeFilter === 'event' ||
-                        cycleTypeKeys.has(typeFilter))
-                    ) {
-                      setTypeFilter('all');
-                    } else if (cycleTypeKeys.has(typeFilter)) {
-                      setTypeFilter('all');
-                    }
-                  }}
-                  className={`relative min-h-[44px] px-1 flex items-center text-xs tracking-[0.16em] transition-colors motion-reduce:transition-none ${
-                    active
-                      ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
-                      : 'text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                  }`}
-                >
-                  {tab.label}
-                  {active && (
-                    <span className="absolute left-0 right-0 bottom-2 h-[1.5px] bg-[#111111] dark:bg-[#F4F3EF]" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          <div className="relative flex items-center justify-center px-6 pb-3">
+            <nav
+              role="tablist"
+              aria-label="视图切换"
+              className="flex items-center justify-center gap-7"
+            >
+              {(
+                [
+                  { id: 'gallery', label: '时间轴' },
+                  { id: 'stats', label: '回顾' },
+                ] as const
+              ).map((tab) => {
+                const active =
+                  tab.id === 'gallery'
+                    ? viewMode === 'gallery' || viewMode === 'photos'
+                    : viewMode === 'stats' || viewMode === 'tier';
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setViewMode(tab.id);
+                      if (cycleTypeKeys.has(typeFilter)) {
+                        setTypeFilter('all');
+                      }
+                    }}
+                    className={`relative min-h-[44px] px-1 flex items-center text-xs tracking-[0.16em] transition-colors motion-reduce:transition-none ${
+                      active
+                        ? 'font-semibold text-[#111111] dark:text-[#F4F3EF]'
+                        : 'text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                    }`}
+                  >
+                    {tab.label}
+                    {active && (
+                      <span className="absolute left-0 right-0 bottom-2 h-[1.5px] bg-[#111111] dark:bg-[#F4F3EF]" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {viewMode === 'stats' && !activeCustomType?.is_cycle && (
+              <button
+                type="button"
+                onClick={() =>
+                  setReviewSubView((v) => (v === 'stats' ? 'tier' : 'stats'))
+                }
+                aria-label={
+                  reviewSubView === 'stats' ? '切换节奏榜' : '切换时间温度计'
+                }
+                title={reviewSubView === 'stats' ? '节奏榜' : '时间温度计'}
+                className="absolute right-4 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF] transition-colors"
+              >
+                {reviewSubView === 'stats' ? (
+                  <Trophy className="w-[17px] h-[17px] stroke-[1.65]" />
+                ) : (
+                  <BarChart3 className="w-[17px] h-[17px] stroke-[1.65]" />
+                )}
+              </button>
+            )}
+          </div>
         )}
 
         <main className="px-6 pt-2">
-          {/* T3: 时间轴主视图顶部显性化筛选（分类 Chips + 状态快捷过滤条，周期视图隐藏） */}
-          {viewMode === 'gallery' && !cycleTypeKeys.has(typeFilter) && (
-            <div className="mb-5 space-y-2.5">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setTypeFilter('all')}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
-                    typeFilter === 'all'
-                      ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
-                      : 'border-black/10 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                  }`}
+          {(viewMode === 'gallery' || viewMode === 'photos') &&
+            !cycleTypeKeys.has(typeFilter) && (
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88] tabular-nums">
+                  {filtered.length} WORKS
+                </span>
+                <div
+                  role="group"
+                  aria-label="视图切换"
+                  className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-black/[0.05] dark:bg-white/[0.08]"
                 >
-                  全部
-                </button>
-                {RECORD_TYPES.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTypeFilter(t.id)}
-                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
-                      typeFilter === t.id
-                        ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
-                        : 'border-black/10 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-                {nonCycleCustomTypes.map((ct) => {
-                  const key = `custom:${ct.id}`;
-                  return (
-                    <button
-                      key={ct.id}
-                      type="button"
-                      onClick={() => setTypeFilter(key)}
-                      className={`shrink-0 px-3 py-1.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
-                        typeFilter === key
-                          ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
-                          : 'border-black/10 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                      }`}
-                    >
-                      {ct.name}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setStatusFilter(statusFilter === 'planned' ? 'all' : 'planned')
-                    }
-                    className={`px-2.5 py-1 rounded-md text-[11px] tracking-[0.06em] transition-colors ${
-                      statusFilter === 'planned'
-                        ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
-                        : 'bg-black/[0.045] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                    aria-pressed={viewMode === 'gallery' && timelineLayout === 'timeline'}
+                    onClick={() => {
+                      setTimelineLayout('timeline');
+                      setViewMode('gallery');
+                    }}
+                    className={`px-3 py-1 rounded-[6px] text-[12px] tracking-[0.04em] transition-all ${
+                      viewMode === 'gallery' && timelineLayout === 'timeline'
+                        ? 'bg-white dark:bg-[#242428] text-[#111111] dark:text-[#F4F3EF] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                        : 'text-[#6B6963] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
                     }`}
                   >
-                    想看 / 计划
+                    时间线
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setStatusFilter(
-                        statusFilter === 'in_progress' ? 'all' : 'in_progress'
-                      )
-                    }
-                    className={`px-2.5 py-1 rounded-md text-[11px] tracking-[0.06em] transition-colors ${
-                      statusFilter === 'in_progress'
-                        ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
-                        : 'bg-black/[0.045] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                    aria-pressed={viewMode === 'photos' || timelineLayout === 'wall'}
+                    onClick={() => {
+                      setTimelineLayout('wall');
+                      setViewMode('gallery');
+                    }}
+                    className={`px-3 py-1 rounded-[6px] text-[12px] tracking-[0.04em] transition-all ${
+                      viewMode === 'photos' || timelineLayout === 'wall'
+                        ? 'bg-white dark:bg-[#242428] text-[#111111] dark:text-[#F4F3EF] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                        : 'text-[#6B6963] dark:text-[#8E8D88] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
                     }`}
                   >
-                    在追 / 进行中
+                    陈列墙
                   </button>
                 </div>
-
-                {statusFilter === 'planned' && filtered.length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const pick = filtered[Math.floor(Math.random() * filtered.length)];
-                      if (pick) setInspectItem(pick);
-                    }}
-                    className="text-[11px] tracking-[0.06em] px-2.5 py-1 rounded-full bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium hover:opacity-85 transition-opacity shrink-0"
-                  >
-                    随机抽一个
-                  </button>
-                )}
               </div>
-            </div>
-          )}
-
+            )}
           {((typeFilter !== 'all' && !cycleTypeKeys.has(typeFilter) && viewMode !== 'photos') ||
             statusFilter !== 'all' ||
             tagFilter) && (
@@ -1039,33 +944,44 @@ export function MemoLineApp() {
               Loading
             </p>
           ) : viewMode === 'stats' ? (
-            <StatsView
-              records={filtered}
-              accentColor={activeAccentColor}
-              activeCustomType={activeCustomType}
-              readOnly={Boolean(visitingFriend)}
-              onSelectRecord={(item) => setInspectItem(item)}
-            />
-          ) : viewMode === 'photos' ? (
-            <PhotoWall
-              records={filtered}
-              typeFilter={typeFilter}
-              onSelectRecord={(item) => setInspectItem(item)}
-              onEdit={
-                !visitingFriend
-                  ? (item) => {
-                      setEditing(item);
-                      setModalOpen(true);
-                    }
-                  : undefined
-              }
-              onShare={
-                !visitingFriend
-                  ? (item) =>
-                      setShareTarget({ type: 'item', id: item.id, label: item.title })
-                  : undefined
-              }
-            />
+            activeCustomType?.is_cycle || reviewSubView === 'stats' ? (
+              <StatsView
+                records={filtered}
+                accentColor={activeAccentColor}
+                activeCustomType={activeCustomType}
+                readOnly={Boolean(visitingFriend)}
+                onSelectRecord={(item) => setInspectItem(item)}
+              />
+            ) : (
+              <TierBoard
+                records={filtered.filter((r) => MEDIA_TYPE_SET.has(r.type))}
+                readOnly={Boolean(visitingFriend)}
+                onChangeTier={visitingFriend ? async () => {} : handleChangeTier}
+                onSelectRecord={(item) => setInspectItem(item)}
+              />
+            )
+          ) : viewMode === 'photos' || (viewMode === 'gallery' && timelineLayout === 'wall') ? (
+            <div className="space-y-5">
+              <PhotoWall
+                records={filtered}
+                typeFilter={typeFilter}
+                onSelectRecord={(item) => setInspectItem(item)}
+                onEdit={
+                  !visitingFriend
+                    ? (item) => {
+                        setEditing(item);
+                        setModalOpen(true);
+                      }
+                    : undefined
+                }
+                onShare={
+                  !visitingFriend
+                    ? (item) =>
+                        setShareTarget({ type: 'item', id: item.id, label: item.title })
+                    : undefined
+                }
+              />
+            </div>
           ) : viewMode === 'tier' ? (
             <TierBoard
               records={filtered}
@@ -1228,7 +1144,7 @@ export function MemoLineApp() {
                           typeFilter === 'game'
                             ? ''
                             : !isLead && idx % 2 === 1
-                              ? 'mt-12'
+                              ? 'mt-12 md:mt-0'
                               : '';
                         const catLabel = getTypeLabel(item.type, customTypes);
                         const isPhoto = item.type === 'photo';
@@ -1264,7 +1180,7 @@ export function MemoLineApp() {
                             key={item.id}
                             onClick={() => setInspectItem(item)}
                             className={`group cursor-pointer ${
-                              isLead ? 'col-span-2' : ''
+                              isLead ? 'col-span-2 md:col-span-1' : ''
                             } ${offsetClass}`}
                           >
                             {isPhoto && item.cover_url ? (
@@ -1419,13 +1335,54 @@ export function MemoLineApp() {
                   </div>
                 )}
 
-                {/* 自定义分类管理（抽屉瘦身：移除高频筛选与快捷清单，仅保留低频分类管理） */}
-                {!visitingFriend && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
-                        自定义分类
-                      </span>
+                {/* 快捷清单（浅灰底色精致 Tag） */}
+                <div className="space-y-2.5">
+                  <div className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                    快捷清单
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter(statusFilter === 'planned' ? 'all' : 'planned');
+                        setTypeFilter('all');
+                        setViewMode('gallery');
+                        setDrawerOpen(false);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        statusFilter === 'planned'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                      }`}
+                    >
+                      想看 / 计划
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress');
+                        setTypeFilter('all');
+                        setViewMode('gallery');
+                        setDrawerOpen(false);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        statusFilter === 'in_progress'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                      }`}
+                    >
+                      在追 / 进行中
+                    </button>
+                  </div>
+                </div>
+
+                {/* 分类筛选（极简 Tag 样式） */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                      分类
+                    </span>
+                    {!visitingFriend && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1434,11 +1391,68 @@ export function MemoLineApp() {
                         }}
                         className="text-xs text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF] font-medium py-1 transition-colors"
                       >
-                        管理 / 新建 →
+                        + 自定义
                       </button>
-                    </div>
+                    )}
                   </div>
-                )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTypeFilter('all');
+                        if (viewMode === 'photos') setViewMode('gallery');
+                        setDrawerOpen(false);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
+                        typeFilter === 'all'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                      }`}
+                    >
+                      全部
+                    </button>
+                    {RECORD_TYPES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter(t.id);
+                          if (t.id === 'photo') setViewMode('photos');
+                          else if (viewMode === 'photos') setViewMode('gallery');
+                          setDrawerOpen(false);
+                        }}
+                        className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
+                          typeFilter === t.id
+                            ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                            : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                    {nonCycleCustomTypes.map((ct) => {
+                      const key = `custom:${ct.id}`;
+                      return (
+                        <button
+                          key={ct.id}
+                          type="button"
+                          onClick={() => {
+                            setTypeFilter(key);
+                            if (viewMode === 'photos') setViewMode('gallery');
+                            setDrawerOpen(false);
+                          }}
+                          className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
+                            typeFilter === key
+                              ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                              : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                          }`}
+                        >
+                          {ct.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {/* 私密周期（与画廊分类完全隔离） */}
                 {cycleCustomTypes.length > 0 && (
@@ -1554,182 +1568,389 @@ export function MemoLineApp() {
             }}
             className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-6 bg-black/45 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-md md:max-w-xl max-h-[90vh] flex flex-col overflow-hidden rounded-t-[28px] md:rounded-[28px] bg-[#F7F6F2] dark:bg-[#121214] shadow-2xl">
-              <div className="shrink-0 flex items-center justify-between px-7 pt-4 pb-2">
-                <div className="w-8" />
-                <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20" />
+            <div
+              onTouchStart={(e) => {
+                const t = e.touches[0];
+                if (t) swipeStartRef.current = { x: t.clientX, y: t.clientY };
+              }}
+              onTouchMove={(e) => {
+                const start = swipeStartRef.current;
+                const t = e.touches[0];
+                if (!start || !t) return;
+                const dx = Math.abs(t.clientX - start.x);
+                const dy = Math.abs(t.clientY - start.y);
+                if (!start.lock && (dx > 8 || dy > 8)) {
+                  start.lock = dx > dy * 1.15 ? 'x' : 'y';
+                }
+              }}
+              onTouchEnd={(e) => {
+                const start = swipeStartRef.current;
+                swipeStartRef.current = null;
+                const t = e.changedTouches[0];
+                if (!start || !t || start.lock === 'y') return;
+                const dx = t.clientX - start.x;
+                const dy = t.clientY - start.y;
+                if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+                const idx = filtered.findIndex((r) => r.id === inspectItem.id);
+                if (idx === -1) return;
+                if (dx < 0 && idx < filtered.length - 1) {
+                  setInspectItem(filtered[idx + 1]);
+                  setNoteExpanded(false);
+                  inspectScrollRef.current?.scrollTo({ top: 0 });
+                } else if (dx > 0 && idx > 0) {
+                  setInspectItem(filtered[idx - 1]);
+                  setNoteExpanded(false);
+                  inspectScrollRef.current?.scrollTo({ top: 0 });
+                }
+              }}
+              className="relative w-full max-w-md md:max-w-4xl lg:max-w-5xl h-[min(82dvh,596px)] md:h-auto md:max-h-[85vh] flex flex-col overflow-hidden rounded-t-[28px] md:rounded-[28px] bg-[#F7F6F2] dark:bg-[#121214] shadow-2xl md:border md:border-black/[0.06] dark:md:border-white/[0.08]"
+            >
+              <div className="relative shrink-0 h-9 md:h-12 flex items-center justify-center px-6 md:px-10 md:border-b md:border-black/[0.05] dark:md:border-white/[0.06]">
+                <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20 md:hidden" />
+                <span className="hidden md:block text-[10px] tracking-[0.24em] uppercase text-[#8E8D88] mr-auto">
+                  {getTypeLabel(inspectItem.type, customTypes)} · ARCHIVE
+                </span>
                 <button
                   type="button"
-                  onClick={() => setInspectItem(null)}
+                  onClick={() => {
+                    setInspectItem(null);
+                    setNoteExpanded(false);
+                  }}
                   aria-label="关闭"
-                  className="w-8 h-8 flex items-center justify-center text-[#6B6963] hover:text-[#111111] dark:hover:text-white transition-colors"
+                  className="absolute right-3 md:right-5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full text-[#6B6963] hover:text-[#111111] hover:bg-black/[0.04] dark:hover:text-white dark:hover:bg-white/[0.06] transition-colors"
                 >
                   <X className="w-4 h-4 stroke-[1.5]" />
                 </button>
               </div>
 
-              <div className="overflow-y-auto overscroll-contain px-7 pt-3 pb-[calc(2.25rem+env(safe-area-inset-bottom))]">
-              {/* 居中巨幅封面（摄影原比例直出，零裁切） */}
-              <div className="flex justify-center">
-                {inspectItem.type === 'photo' && inspectItem.cover_url ? (
-                  <div className="shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] overflow-hidden bg-[#E9E7E1] dark:bg-[#171719]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={inspectItem.cover_url}
-                      alt={inspectItem.title}
-                      className="max-h-[42vh] max-w-full w-auto h-auto block object-contain"
-                    />
-                  </div>
-                ) : inspectItem.type === 'music' ? (
-                  <div className="flex flex-col items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={toggleMusicPreview}
-                      disabled={!musicPreview.url}
-                      aria-label={isPlayingPreview ? '暂停试听' : '试听 30 秒原声'}
-                      className={`relative pr-16 text-left focus:outline-none ${
-                        musicPreview.url ? 'cursor-pointer' : 'cursor-default'
-                      }`}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-44 aspect-square"
-                      >
-                        <div
-                          className={`w-full h-full rounded-full bg-[#141416] shadow-[0_14px_32px_rgba(0,0,0,0.32)] flex items-center justify-center motion-reduce:animate-none ${
-                            isPlayingPreview
-                              ? 'animate-[spin_6s_linear_infinite]'
-                              : ''
+              <div
+                ref={inspectScrollRef}
+                className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden overscroll-contain flex flex-col md:flex-row"
+              >
+                {/* 左侧：视觉陈列区（移动端在顶部，PC 端占 44% 独立展台） */}
+                <div
+                  className={`shrink-0 px-6 pt-1 pb-2 md:w-[44%] md:px-10 md:py-8 md:bg-black/[0.02] dark:md:bg-white/[0.02] md:border-r md:border-black/[0.06] dark:md:border-white/[0.08] flex items-center justify-center ${
+                    !MEDIA_TYPE_SET.has(inspectItem.type) ? 'mt-auto md:mt-0' : ''
+                  }`}
+                >
+                  <div
+                    className={
+                      inspectItem.type === 'photo'
+                        ? 'shrink-0 w-full flex items-center justify-center'
+                        : 'shrink-0 h-[clamp(216px,32dvh,272px)] md:h-auto w-full flex items-center justify-center'
+                    }
+                  >
+                    {inspectItem.type === 'photo' && inspectItem.cover_url ? (
+                      <div className="shadow-[0_18px_40px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_40px_rgba(0,0,0,0.55)] overflow-hidden bg-[#E9E7E1] dark:bg-[#171719]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={inspectItem.cover_url}
+                          alt={inspectItem.title}
+                          className="max-h-[min(40dvh,320px)] md:max-h-[min(62vh,500px)] max-w-full w-auto h-auto block object-contain"
+                        />
+                      </div>
+                    ) : inspectItem.type === 'music' ? (
+                      <div className="flex flex-col items-center gap-2.5 md:gap-4">
+                        <button
+                          type="button"
+                          onClick={toggleMusicPreview}
+                          disabled={!musicPreview.url}
+                          aria-label={isPlayingPreview ? '暂停试听' : '试听 30 秒原声'}
+                          className={`relative pr-14 md:pr-20 text-left focus:outline-none ${
+                            musicPreview.url ? 'cursor-pointer' : 'cursor-default'
                           }`}
-                          style={{
-                            backgroundImage:
-                              'conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.16) 24deg, transparent 56deg, transparent 180deg, rgba(255,255,255,0.11) 204deg, transparent 236deg), repeating-radial-gradient(circle at center, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 4px)',
-                          }}
                         >
-                          <div className="w-[34%] h-[34%] rounded-full bg-[#B84A39] ring-1 ring-black/25 flex items-center justify-center shadow-inner">
-                            <div className="w-2 h-2 rounded-full bg-[#F7F6F2] dark:bg-[#141416]" />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-[152px] md:w-[216px] aspect-square"
+                          >
+                            <div
+                              className={`w-full h-full rounded-full bg-[#141416] shadow-[0_14px_30px_rgba(0,0,0,0.3)] flex items-center justify-center motion-reduce:animate-none ${
+                                isPlayingPreview
+                                  ? 'animate-[spin_6s_linear_infinite]'
+                                  : ''
+                              }`}
+                              style={{
+                                backgroundImage:
+                                  'conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.16) 24deg, transparent 56deg, transparent 180deg, rgba(255,255,255,0.11) 204deg, transparent 236deg), repeating-radial-gradient(circle at center, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 4px)',
+                              }}
+                            >
+                              <div className="w-[34%] h-[34%] rounded-full bg-[#B84A39] ring-1 ring-black/25 flex items-center justify-center shadow-inner">
+                                <div className="w-2 h-2 rounded-full bg-[#F7F6F2] dark:bg-[#141416]" />
+                              </div>
+                            </div>
                           </div>
+                          <div className="relative z-10 shadow-[0_18px_40px_rgba(0,0,0,0.16)] dark:shadow-[0_18px_40px_rgba(0,0,0,0.55)]">
+                            <Cover
+                              title={inspectItem.title}
+                              coverUrl={inspectItem.cover_url}
+                              recordType={inspectItem.type}
+                              categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
+                              gallery
+                              className="w-[168px] md:w-[236px] aspect-square"
+                            />
+                          </div>
+                        </button>
+                        <div className="h-7 flex items-center justify-center">
+                          {musicPreview.url && (
+                            <button
+                              type="button"
+                              onClick={toggleMusicPreview}
+                              className={`inline-flex items-center gap-1.5 h-7 md:h-8 px-3 md:px-4 rounded-full text-[11px] md:text-xs tracking-[0.06em] transition-colors ${
+                                isPlayingPreview
+                                  ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                                  : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                              }`}
+                            >
+                              {isPlayingPreview ? (
+                                <Pause className="w-3 h-3 fill-current" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                              <span className="max-w-[180px] truncate">
+                                {isPlayingPreview
+                                  ? musicPreview.trackName || '正在试听'
+                                  : '试听 30s'}
+                              </span>
+                            </button>
+                          )}
                         </div>
                       </div>
-                      <div className="relative z-10 shadow-[0_20px_48px_rgba(0,0,0,0.16)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
+                    ) : inspectItem.type === 'book' ? (
+                      <div className="md:scale-125 md:origin-center transition-transform">
+                        <BookShrinkWrapCover
+                          key={inspectItem.id}
+                          title={inspectItem.title}
+                          coverUrl={inspectItem.cover_url}
+                          categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
+                          isSealed={
+                            inspectItem.status === 'planned' ||
+                            inspectItem.status === 'completed'
+                          }
+                          showNewBadge={inspectItem.status === 'planned'}
+                          onUnwrap={
+                            !visitingFriend
+                              ? () => {
+                                  prevBookStatusRef.current[inspectItem.id] =
+                                    inspectItem.status;
+                                  handleChangeStatus(inspectItem.id, 'in_progress');
+                                }
+                              : undefined
+                          }
+                          onReseal={
+                            !visitingFriend
+                              ? () => {
+                                  const restore =
+                                    prevBookStatusRef.current[inspectItem.id];
+                                  handleChangeStatus(
+                                    inspectItem.id,
+                                    restore === 'planned' ? 'planned' : 'completed'
+                                  );
+                                }
+                              : undefined
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <div className="relative overflow-hidden shadow-[0_16px_36px_rgba(0,0,0,0.14)] dark:shadow-[0_16px_36px_rgba(0,0,0,0.55)]">
                         <Cover
                           title={inspectItem.title}
                           coverUrl={inspectItem.cover_url}
                           recordType={inspectItem.type}
                           categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
                           gallery
-                          className="w-48 aspect-square"
+                          className="h-[clamp(212px,30dvh,264px)] md:h-[min(56vh,430px)] w-auto aspect-[2/3]"
                         />
                       </div>
-                    </button>
-                    <div className="h-8 flex items-center justify-center">
-                      {musicPreview.url && (
+                    )}
+                  </div>
+                </div>
+
+                {/* 右侧：信息与操作区（移动端在封面下方，PC 端占 56% 独立滚动面板） */}
+                <div
+                  className={`flex-1 min-w-0 px-6 pb-3 md:px-10 md:py-8 md:overflow-y-auto flex flex-col items-center md:items-stretch md:justify-between md:gap-8 ${
+                    !MEDIA_TYPE_SET.has(inspectItem.type) ? 'mb-auto md:mb-0' : ''
+                  }`}
+                >
+                  <div className="w-full flex flex-col items-center md:items-start">
+                    {/* 衬线大标题 + 极简大写副信息 */}
+                    <div className="mt-3.5 md:mt-0 text-center md:text-left space-y-1 md:space-y-2.5 w-full">
+                      <h3 className="font-serif text-[22px] md:text-4xl lg:text-[42px] leading-[1.2] md:leading-[1.12] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF] line-clamp-2 md:line-clamp-none">
+                        {inspectItem.title}
+                      </h3>
+                      <p className="text-[11px] md:text-xs tracking-[0.14em] uppercase text-[#6B6963] dark:text-[#8E8D88]">
+                        {[
+                          visitingFriend || !MEDIA_TYPE_SET.has(inspectItem.type)
+                            ? inspectItem.tier
+                              ? `TIER ${inspectItem.tier}`
+                              : null
+                            : null,
+                          inspectItem.completed_at?.slice(0, 4),
+                          getTypeLabel(inspectItem.type, customTypes),
+                          visitingFriend || !MEDIA_TYPE_SET.has(inspectItem.type)
+                            ? getStatusLabel(inspectItem.type, inspectItem.status)
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+
+                    {/* 品类扩展元数据（游戏平台/时长/白金、创作者等） */}
+                    {(inspectItem.metadata?.platform ||
+                      inspectItem.metadata?.play_hours != null ||
+                      inspectItem.metadata?.all_achievements ||
+                      (inspectItem.metadata?.creators &&
+                        inspectItem.metadata.creators.length > 0)) && (
+                      <div className="mt-3 md:mt-5 w-full flex flex-wrap items-center justify-center md:justify-start gap-x-5 gap-y-2 md:py-3.5 md:border-y md:border-black/[0.06] dark:md:border-white/[0.08]">
+                        {inspectItem.metadata?.platform && (
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                              平台
+                            </span>
+                            <span className="text-xs md:text-[13px] font-medium text-[#111111] dark:text-[#F4F3EF]">
+                              {inspectItem.metadata.platform}
+                            </span>
+                          </div>
+                        )}
+                        {inspectItem.metadata?.play_hours != null && (
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                              时长
+                            </span>
+                            <span className="text-xs md:text-[13px] font-medium tabular-nums text-[#111111] dark:text-[#F4F3EF]">
+                              {inspectItem.metadata.play_hours} 小时
+                            </span>
+                          </div>
+                        )}
+                        {inspectItem.metadata?.all_achievements && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] md:text-[11px] font-medium tracking-[0.06em] bg-[#002FA7]/10 text-[#002FA7] dark:bg-[#4C7DFF]/15 dark:text-[#7FA4FF]">
+                            ✦ 白金全成就
+                          </span>
+                        )}
+                        {inspectItem.metadata?.creators &&
+                          inspectItem.metadata.creators.length > 0 && (
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-[10px] tracking-[0.16em] uppercase text-[#8E8D88]">
+                                创作者
+                              </span>
+                              <span className="text-xs md:text-[13px] text-[#3F3E3A] dark:text-[#C5C4BE]">
+                                {inspectItem.metadata.creators.slice(0, 3).join(' / ')}
+                              </span>
+                            </div>
+                          )}
+                      </div>
+                    )}
+
+                    {inspectItem.tags && inspectItem.tags.length > 0 && (
+                      <div className="mt-2 md:mt-4 flex flex-wrap justify-center md:justify-start gap-x-2.5 gap-y-1 text-[11px] md:text-xs tracking-[0.06em]">
+                        {inspectItem.tags.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => {
+                              setInspectItem(null);
+                              setTagFilter(t);
+                              if (viewMode === 'stats') setViewMode('gallery');
+                            }}
+                            className="text-[#767570] dark:text-[#8E8D88] hover:text-[#002FA7] dark:hover:text-[#6B8FFF] transition-colors"
+                          >
+                            #{t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {inspectItem.notes && (
+                      <div className="mt-2.5 md:mt-5 w-full max-w-xs md:max-w-none text-center md:text-left">
                         <button
                           type="button"
-                          onClick={toggleMusicPreview}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] tracking-[0.06em] transition-colors ${
-                            isPlayingPreview
-                              ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
-                              : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                          onClick={() => setNoteExpanded((v) => !v)}
+                          className={`w-full text-[13px] md:text-[15px] leading-relaxed md:leading-[1.85] md:font-light text-[#4A4945] dark:text-[#B5B4AE] md:text-left transition-colors ${
+                            noteExpanded
+                              ? 'whitespace-pre-wrap'
+                              : 'line-clamp-2 md:line-clamp-none md:whitespace-pre-wrap'
                           }`}
                         >
-                          {isPlayingPreview ? (
-                            <Pause className="w-3 h-3 fill-current" />
-                          ) : (
-                            <Play className="w-3 h-3 fill-current" />
-                          )}
-                          <span className="max-w-[180px] truncate">
-                            {isPlayingPreview
-                              ? musicPreview.trackName || '正在试听'
-                              : '试听 30s'}
-                          </span>
+                          {inspectItem.notes}
                         </button>
-                      )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* PC 端操作区（状态横向均分 + 评级圆环，位于右侧面板底部） */}
+                  {!visitingFriend && MEDIA_TYPE_SET.has(inspectItem.type) && (
+                    <div className="hidden md:block pt-6 border-t border-black/[0.06] dark:border-white/[0.08] space-y-4">
+                      <div className="space-y-2">
+                        <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+                          STATUS
+                        </p>
+                        <div
+                          role="group"
+                          aria-label="快捷状态切换"
+                          className="grid grid-cols-5 gap-2"
+                        >
+                          {QUICK_STATUSES.map((st) => {
+                            const active = inspectItem.status === st;
+                            return (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() => {
+                                  if (!active) handleChangeStatus(inspectItem.id, st);
+                                }}
+                                className={`min-h-[42px] px-3 rounded-full text-[13px] tracking-[0.04em] transition-all duration-150 ${
+                                  active
+                                    ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium shadow-sm'
+                                    : 'bg-black/[0.045] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:bg-[#111111] hover:text-[#F7F6F2] dark:hover:bg-[#F4F3EF] dark:hover:text-[#111111]'
+                                }`}
+                              >
+                                {getStatusLabel(inspectItem.type, st)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <p className="text-[10px] tracking-[0.2em] uppercase text-[#8E8D88]">
+                          TIER
+                        </p>
+                        <div
+                          role="group"
+                          aria-label="快捷评级"
+                          className="flex items-center gap-2.5"
+                        >
+                          {TIER_LIST.map((tier) => {
+                            const active = inspectItem.tier === tier;
+                            return (
+                              <button
+                                key={tier}
+                                type="button"
+                                onClick={() =>
+                                  handleChangeTier(inspectItem.id, active ? null : tier)
+                                }
+                                aria-pressed={active}
+                                className={`w-11 h-11 rounded-full text-[14px] font-semibold tracking-[0.08em] transition-all duration-150 ${
+                                  active
+                                    ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] shadow-sm scale-105'
+                                    : 'bg-black/[0.045] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:bg-[#111111] hover:text-[#F7F6F2] dark:hover:bg-[#F4F3EF] dark:hover:text-[#111111]'
+                                }`}
+                              >
+                                {tier}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ) : inspectItem.type === 'book' ? (
-                  <BookShrinkWrapCover
-                    key={inspectItem.id}
-                    title={inspectItem.title}
-                    coverUrl={inspectItem.cover_url}
-                    categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
-                    isSealed={
-                      inspectItem.status === 'planned' ||
-                      inspectItem.status === 'completed'
-                    }
-                    showNewBadge={inspectItem.status === 'planned'}
-                    onUnwrap={
-                      !visitingFriend
-                        ? () => {
-                            const prevStatus = inspectItem.status;
-                            const targetId = inspectItem.id;
-                            handleChangeStatus(targetId, 'in_progress');
-                            showToast('已标记为在读', '撤销', () => {
-                              handleChangeStatus(targetId, prevStatus);
-                            });
-                          }
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <div className="relative overflow-hidden shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)]">
-                    <Cover
-                      title={inspectItem.title}
-                      coverUrl={inspectItem.cover_url}
-                      recordType={inspectItem.type}
-                      categoryLabel={getTypeLabel(inspectItem.type, customTypes)}
-                      gallery
-                      className="w-44 aspect-[2/3]"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* 衬线大标题 + 极简大写副信息 */}
-              <div className="mt-7 text-center space-y-2.5">
-                <h3 className="font-serif text-[28px] leading-[1.15] tracking-[-0.02em] text-[#111111] dark:text-[#F4F3EF]">
-                  {inspectItem.title}
-                </h3>
-                <p className="text-[10px] tracking-[0.22em] uppercase text-[#6B6963] dark:text-[#8E8D88]">
-                  {[
-                    inspectItem.tier ? `TIER ${inspectItem.tier}` : null,
-                    inspectItem.completed_at?.slice(0, 4),
-                    getTypeLabel(inspectItem.type, customTypes),
-                    getStatusLabel(inspectItem.type, inspectItem.status),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              </div>
-
-              {inspectItem.notes && (
-                <p className="mt-5 text-center text-[14px] leading-relaxed text-[#4A4945] dark:text-[#B5B4AE] max-w-xs mx-auto whitespace-pre-wrap">
-                  {inspectItem.notes}
-                </p>
-              )}
-
-              {inspectItem.tags && inspectItem.tags.length > 0 && (
-                <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs tracking-[0.04em]">
-                  {inspectItem.tags.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => {
-                        setInspectItem(null);
-                        setTagFilter(t);
-                        if (viewMode === 'stats') setViewMode('gallery');
-                      }}
-                      className="px-2.5 py-1 border border-black/12 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:border-[#002FA7] hover:text-[#002FA7] dark:hover:border-[#6B8FFF] dark:hover:text-[#6B8FFF] transition-colors"
-                    >
-                      #{t}
-                    </button>
-                  ))}
+                  )}
                 </div>
-              )}
+              </div>
 
-              {/* 一键状态推进 + 快捷评级条（仅个人媒体藏品） */}
+              {/* 移动端底部锚定控制台（一键状态 + 快捷评级）：锁死在抽屉底部，无论有无备注零抖动 */}
               {!visitingFriend && MEDIA_TYPE_SET.has(inspectItem.type) && (
-                <div className="mt-6 pt-5 border-t border-black/[0.08] dark:border-white/[0.10] space-y-3">
+                <div className="md:hidden shrink-0 px-6 pt-2 pb-3.5 space-y-2.5">
                   <div
                     role="group"
                     aria-label="快捷状态切换"
@@ -1744,7 +1965,7 @@ export function MemoLineApp() {
                           onClick={() => {
                             if (!active) handleChangeStatus(inspectItem.id, st);
                           }}
-                          className={`min-h-[34px] px-2.5 rounded-full text-[11px] tracking-[0.04em] transition-colors ${
+                          className={`min-h-[36px] px-3 rounded-full text-[12px] tracking-[0.04em] transition-colors ${
                             active
                               ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
                               : 'bg-black/[0.04] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
@@ -1771,7 +1992,7 @@ export function MemoLineApp() {
                             handleChangeTier(inspectItem.id, active ? null : tier)
                           }
                           aria-pressed={active}
-                          className={`min-w-[38px] min-h-[34px] rounded-full text-xs font-semibold tracking-[0.08em] transition-colors ${
+                          className={`min-w-[40px] min-h-[36px] rounded-full text-[12px] font-semibold tracking-[0.08em] transition-colors ${
                             active
                               ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
                               : 'bg-black/[0.04] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
@@ -1785,34 +2006,44 @@ export function MemoLineApp() {
                 </div>
               )}
 
-              {/* 底部极简操作：图标 + 文字，大面积留白（仅本人档案可编辑/分享） */}
-              {!visitingFriend && (
-                <div className="mt-9 flex items-center justify-center gap-12">
+              {/* 底部固定操作栏：EDIT · 页码 · SHARE 三段对称 */}
+              {!visitingFriend ? (
+                <div className="shrink-0 border-t border-black/[0.06] dark:border-white/[0.08] px-6 md:px-10 pt-2.5 md:py-3.5 pb-[calc(0.85rem+env(safe-area-inset-bottom))] grid grid-cols-3 items-center">
                   <button
                     type="button"
                     onClick={() => {
                       const target = inspectItem;
                       setInspectItem(null);
+                      setNoteExpanded(false);
                       setEditing(target);
                       setModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+                    className="justify-self-start inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
                   >
                     <Pencil className="w-3.5 h-3.5 stroke-[1.6]" />
                     Edit
                   </button>
+                  <span className="justify-self-center text-[11px] tabular-nums tracking-[0.14em] text-[#8E8D88]">
+                    {(() => {
+                      const idx = filtered.findIndex((r) => r.id === inspectItem.id);
+                      return idx >= 0 && filtered.length > 1
+                        ? `${idx + 1} / ${filtered.length}`
+                        : '';
+                    })()}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
                       const target = inspectItem;
                       setInspectItem(null);
+                      setNoteExpanded(false);
                       setShareTarget({
                         type: 'item',
                         id: target.id,
                         label: target.title,
                       });
                     }}
-                    className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+                    className="justify-self-end inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
                   >
                     <svg
                       width="14"
@@ -1830,8 +2061,13 @@ export function MemoLineApp() {
                     Share
                   </button>
                 </div>
-              )}
-              </div>
+              ) : filtered.length > 1 ? (
+                <div className="shrink-0 border-t border-black/[0.06] dark:border-white/[0.08] px-6 pt-2.5 pb-[calc(0.85rem+env(safe-area-inset-bottom))] flex items-center justify-center">
+                  <span className="text-[11px] tabular-nums tracking-[0.14em] text-[#8E8D88]">
+                    {`${filtered.findIndex((r) => r.id === inspectItem.id) + 1} / ${filtered.length}`}
+                  </span>
+                </div>
+              ) : null}
             </div>
           </div>
         )}
@@ -1959,6 +2195,13 @@ export function MemoLineApp() {
         filterType={shareTarget?.filterType ?? null}
         viewHint={shareTarget?.viewHint ?? 'gallery'}
         targetLabel={shareTarget?.label ?? ''}
+        previewRecord={
+          shareTarget?.type === 'item' && shareTarget.id
+            ? (records.find((r) => r.id === shareTarget.id) ?? null)
+            : null
+        }
+        ownerName={displayName}
+        customTypes={customTypes}
         onClose={() => setShareTarget(null)}
       />
 
@@ -2012,8 +2255,38 @@ export function MemoLineApp() {
                 notes: quickCycleNote.trim() || null,
                 cover_url: null,
                 cover_source: 'none',
-                metadata: {},
+                metadata: {
+                  cycle_intensity: quickCycleIntensity,
+                  ...(quickCycleSymptoms.length > 0
+                    ? { cycle_symptoms: quickCycleSymptoms }
+                    : {}),
+                },
               });
+              // 计算距上次间隔天数并给出即时反馈
+              const prevDates = records
+                .filter(
+                  (r) =>
+                    r.type === `custom:${activeCustomType.id}` &&
+                    r.completed_at &&
+                    r.completed_at < today
+                )
+                .map((r) => r.completed_at as string)
+                .sort();
+              const lastDate = prevDates[prevDates.length - 1];
+              let feedback = '已记录今天';
+              if (lastDate) {
+                const gap = Math.round(
+                  (Date.parse(today) - Date.parse(lastDate)) / 86_400_000
+                );
+                if (gap > 0) {
+                  feedback =
+                    gap >= 21 && gap <= 35
+                      ? `已记录今天 · 距上次 ${gap} 天，处于正常区间`
+                      : `已记录今天 · 距上次 ${gap} 天`;
+                }
+              }
+              setP1Toast(feedback);
+              window.setTimeout(() => setP1Toast(null), 4000);
               setQuickCycleSaving(false);
               setQuickCycleOpen(false);
             }}
@@ -2041,6 +2314,59 @@ export function MemoLineApp() {
               </h3>
             </div>
 
+            {/* 强度 1–5 */}
+            <div className="space-y-2">
+              <span className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                强度 (1–5)
+              </span>
+              <div className="flex items-center gap-2">
+                {[1, 2, 3, 4, 5].map((lv) => (
+                  <button
+                    key={lv}
+                    type="button"
+                    onClick={() => setQuickCycleIntensity(lv)}
+                    className={`flex-1 h-9 rounded-lg text-xs tabular-nums border transition-colors ${
+                      quickCycleIntensity === lv
+                        ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
+                        : 'border-black/12 dark:border-white/15 text-[#767570]'
+                    }`}
+                  >
+                    {lv}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 症状标签 */}
+            <div className="space-y-2">
+              <span className="text-[10px] tracking-[0.18em] uppercase text-[#8E8D88]">
+                症状标签
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {['正常', '痛经', '疲惫', '情绪波动', '头痛', '失眠'].map((sym) => {
+                  const active = quickCycleSymptoms.includes(sym);
+                  return (
+                    <button
+                      key={sym}
+                      type="button"
+                      onClick={() =>
+                        setQuickCycleSymptoms((prev) =>
+                          active ? prev.filter((x) => x !== sym) : [...prev, sym]
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
+                        active
+                          ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
+                          : 'border-black/12 dark:border-white/15 text-[#767570]'
+                      }`}
+                    >
+                      {sym}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <input
               autoFocus
               value={quickCycleNote}
@@ -2060,30 +2386,13 @@ export function MemoLineApp() {
         </div>
       )}
 
-      {/* 全局轻量化操作反馈 Toast */}
-      {toast && (
+      {p1Toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] flex items-center gap-3 px-4 py-2.5 rounded-full bg-[#111111]/92 dark:bg-[#F4F3EF]/95 text-[#F7F6F2] dark:text-[#111111] backdrop-blur-md shadow-[0_12px_32px_rgba(0,0,0,0.22)] text-xs tracking-[0.06em] whitespace-nowrap"
+          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-full bg-[#111111]/92 dark:bg-[#F4F3EF]/95 text-[#F7F6F2] dark:text-[#111111] backdrop-blur-md shadow-[0_12px_32px_rgba(0,0,0,0.22)] text-xs tracking-[0.06em] whitespace-nowrap"
         >
-          <span>{toast.message}</span>
-          {toast.actionLabel && toast.onAction && (
-            <>
-              <span className="opacity-30">·</span>
-              <button
-                type="button"
-                onClick={() => {
-                  const fn = toast.onAction;
-                  setToast(null);
-                  fn?.();
-                }}
-                className="font-semibold text-[#6B95FF] dark:text-[#002FA7] hover:opacity-80 transition-opacity"
-              >
-                {toast.actionLabel}
-              </button>
-            </>
-          )}
+          {p1Toast}
         </div>
       )}
     </div>
