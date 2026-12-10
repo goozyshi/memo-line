@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Cover } from './Cover';
 
 interface BookShrinkWrapCoverProps {
@@ -25,23 +25,6 @@ export function BookShrinkWrapCover({
   );
   const [flashBright, setFlashBright] = useState(false);
   const [sweepKey, setSweepKey] = useState(0);
-  const [priming, setPriming] = useState(false);
-  const holdTimerRef = useRef<number | null>(null);
-  const commitTimerRef = useRef<number | null>(null);
-
-  const clearHoldTimers = () => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    if (commitTimerRef.current !== null) {
-      window.clearTimeout(commitTimerRef.current);
-      commitTimerRef.current = null;
-    }
-    setPriming(false);
-  };
-
-  useEffect(() => () => clearHoldTimers(), []);
 
   // 同步状态：想读/读完 = 合上并塑封典藏；在读/重读 = 拆封并微微翻开封面露出书页
   useEffect(() => {
@@ -64,7 +47,6 @@ export function BookShrinkWrapCover({
 
   const triggerTear = (notifyParent: boolean) => {
     if (phase !== 'sealed' && phase !== 'sealing') return;
-    clearHoldTimers();
     setPhase('tearing');
     setFlashBright(true);
 
@@ -81,38 +63,9 @@ export function BookShrinkWrapCover({
     }, 680);
   };
 
-  const canInteractiveUnwrap = phase === 'sealed' && Boolean(onUnwrap);
-
-  const handlePointerDown = () => {
-    if (!canInteractiveUnwrap) return;
-    clearHoldTimers();
-    // 长按 400ms 进入 0.5s 预判态，再按满 500ms 触发拆封；松手/离开即取消
-    holdTimerRef.current = window.setTimeout(() => {
-      setPriming(true);
-      commitTimerRef.current = window.setTimeout(() => {
-        triggerTear(true);
-      }, 500);
-    }, 400);
-  };
-
-  const handleBadgeClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!canInteractiveUnwrap) return;
-    if (priming) {
-      triggerTear(true);
-      return;
-    }
-    clearHoldTimers();
-    setPriming(true);
-    commitTimerRef.current = window.setTimeout(() => {
-      triggerTear(true);
-    }, 500);
-  };
-
   const isReadingOpen = !isSealed && (phase === 'tearing' || phase === 'torn');
 
   return (
-    <div className="flex flex-col items-center gap-2.5">
     <div
       style={{ perspective: '950px' }}
       className="relative w-44 aspect-[2/3] select-none"
@@ -138,21 +91,27 @@ export function BookShrinkWrapCover({
         <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-black/18 via-black/[0.05] to-transparent" />
       </div>
 
-      {/* 可 3D 翻起/合上的书封本体（点击封面本身不再误触发拆封） */}
+      {/* 可 3D 翻起/合上的书封本体 */}
       <div
-        onPointerDown={handlePointerDown}
-        onPointerUp={clearHoldTimers}
-        onPointerLeave={clearHoldTimers}
-        onPointerCancel={clearHoldTimers}
+        role={phase === 'sealed' ? 'button' : undefined}
+        tabIndex={phase === 'sealed' ? 0 : undefined}
+        aria-label={phase === 'sealed' ? '点击拆开塑封并翻开阅读' : undefined}
+        onClick={() => {
+          if (phase === 'sealed') triggerTear(true);
+        }}
+        onKeyDown={(e) => {
+          if (phase === 'sealed' && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            triggerTear(true);
+          }
+        }}
         style={{
           transformOrigin: 'left center',
-          transform: isReadingOpen
-            ? 'rotateY(-18deg)'
-            : priming
-              ? 'translateY(-4px) scale(1.015)'
-              : 'rotateY(0deg)',
+          transform: isReadingOpen ? 'rotateY(-18deg)' : 'rotateY(0deg)',
         }}
-        className="relative w-full h-full overflow-hidden rounded-[2px] shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        className={`relative w-full h-full overflow-hidden rounded-[2px] shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          phase === 'sealed' ? 'cursor-pointer active:scale-[0.985]' : ''
+        }`}
       >
         {/* 原始书封：撕开瞬间通透提亮 */}
         <div
@@ -211,37 +170,24 @@ export function BookShrinkWrapCover({
               </div>
             )}
 
-            {/* 右上角「拆封」明确操作角标（仅可操作时显示；或只读时显示 NEW 标识） */}
-            {canInteractiveUnwrap ? (
-              <button
-                type="button"
-                onClick={handleBadgeClick}
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerLeave={clearHoldTimers}
-                aria-label="拆封并标记为在读"
-                className="absolute top-2 right-2 z-20 px-2 py-1 rounded-[2px] bg-[#111111]/82 dark:bg-[#F4F3EF]/90 text-[#F7F6F2] dark:text-[#111111] text-[10px] font-medium tracking-[0.12em] leading-none shadow-xs origin-top-right transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none hover:opacity-95"
+            {/* 右上角 NEW 撕拉胶带贴（仅“想读”新书显示，“读完”典藏塑封不贴 NEW） */}
+            {showNewBadge && (
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-2 right-2 px-1.5 py-0.5 rounded-[2px] bg-white/90 text-[#111111] text-[8px] font-semibold tracking-[0.08em] leading-none shadow-xs origin-top-right transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
+                  phase === 'tearing'
+                    ? 'opacity-0 translate-x-3 -translate-y-3 rotate-[22deg] scale-75'
+                    : phase === 'sealing'
+                      ? 'opacity-0 scale-110 -translate-y-1.5 rotate-0'
+                      : 'opacity-100 translate-x-0 translate-y-0 rotate-0 scale-100'
+                }`}
               >
-                {showNewBadge ? 'NEW · 拆封' : '拆封'}
-              </button>
-            ) : (
-              showNewBadge && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-2 right-2 px-1.5 py-0.5 rounded-[2px] bg-white/90 text-[#111111] text-[8px] font-semibold tracking-[0.08em] leading-none shadow-xs"
-                >
-                  NEW
-                </span>
-              )
+                NEW
+              </span>
             )}
           </>
         )}
       </div>
-    </div>
-    {priming && (
-      <p className="text-[11px] tracking-[0.08em] text-[#767570] dark:text-[#8E8D88] animate-pulse">
-        拆封并标记为在读？
-      </p>
-    )}
     </div>
   );
 }

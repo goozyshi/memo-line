@@ -30,7 +30,6 @@ export interface RecordMetadata {
   platform?: string;
   play_hours?: number;
   all_achievements?: boolean;
-  user_overridden?: boolean;
 }
 
 export interface TimelineRecord {

@@ -106,26 +106,6 @@ export function MemoLineApp() {
   const [quickCycleOpen, setQuickCycleOpen] = useState(false);
   const [quickCycleNote, setQuickCycleNote] = useState('');
   const [quickCycleSaving, setQuickCycleSaving] = useState(false);
-  const [toast, setToast] = useState<{
-    message: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-
-  const showToast = useCallback(
-    (message: string, actionLabel?: string, onAction?: () => void) => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      setToast({ message, actionLabel, onAction });
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null);
-        toastTimerRef.current = null;
-      }, 4200);
-    },
-    []
-  );
 
   const openSearch = useCallback((opts?: { status?: RecordStatus | 'all'; tag?: string | null }) => {
     setSearchInitialStatus(opts?.status ?? 'all');
@@ -381,47 +361,22 @@ export function MemoLineApp() {
     const isTopTier = (r: TimelineRecord) => r.tier === 'S' || r.tier === 'A';
 
     const candidates = nonCycle.filter((r) => isOlderThan30Days(r) || isTopTier(r));
-    const daySeed = now.getFullYear() * 366 + now.getMonth() * 31 + now.getDate();
-
-    if (candidates.length > 0) {
-      // 优先展示 S/A 级旧藏，其次 30 天前记录，按日期稳定轮换取 1–3 条
-      const ranked = [...candidates].sort((a, b) => {
-        const score = (r: TimelineRecord) =>
-          (r.tier === 'S' ? 4 : r.tier === 'A' ? 2 : 0) + (isOlderThan30Days(r) ? 1 : 0);
-        return score(b) - score(a);
-      });
-      const start = ranked.length > 3 ? daySeed % ranked.length : 0;
-      const picked: TimelineRecord[] = [];
-      for (let i = 0; i < Math.min(3, ranked.length); i++) {
-        picked.push(ranked[(start + i) % ranked.length]);
-      }
-      return { mode: 'archive_pick', items: picked };
-    }
-
-    // 第三级降级兜底：本周新藏 / 最近最高评级 / 7 天前随机一条（同日稳定，永不空白）
-    if (nonCycle.length === 0) {
+    if (candidates.length === 0) {
       return { mode: 'archive_pick', items: [] };
     }
-    const tierWeight: Record<string, number> = { S: 5, A: 4, B: 3, C: 2, D: 1 };
-    const sevenDaysCutoff = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-    const older7 = nonCycle.filter((r) => {
-      const ds = r.completed_at || r.created_at?.slice(0, 10);
-      if (!ds) return false;
-      const t = Date.parse(ds);
-      return !Number.isNaN(t) && t <= sevenDaysCutoff;
+    // 优先展示 S/A 级旧藏，其次 30 天前记录，按日期稳定轮换取 1–3 条
+    const ranked = [...candidates].sort((a, b) => {
+      const score = (r: TimelineRecord) =>
+        (r.tier === 'S' ? 4 : r.tier === 'A' ? 2 : 0) + (isOlderThan30Days(r) ? 1 : 0);
+      return score(b) - score(a);
     });
-    const fallbackPool =
-      older7.length > 0
-        ? older7
-        : [...nonCycle].sort(
-            (a, b) => (tierWeight[b.tier ?? ''] ?? 0) - (tierWeight[a.tier ?? ''] ?? 0)
-          );
-    const start = fallbackPool.length > 3 ? daySeed % fallbackPool.length : 0;
-    const fallbackPicked: TimelineRecord[] = [];
-    for (let i = 0; i < Math.min(3, fallbackPool.length); i++) {
-      fallbackPicked.push(fallbackPool[(start + i) % fallbackPool.length]);
+    const daySeed = now.getFullYear() * 366 + now.getMonth() * 31 + now.getDate();
+    const start = ranked.length > 3 ? daySeed % ranked.length : 0;
+    const picked: TimelineRecord[] = [];
+    for (let i = 0; i < Math.min(3, ranked.length); i++) {
+      picked.push(ranked[(start + i) % ranked.length]);
     }
-    return { mode: 'archive_pick', items: fallbackPicked };
+    return { mode: 'archive_pick', items: picked };
   }, [records, viewMode, typeFilter, statusFilter, tagFilter, cycleTypeKeys]);
 
   const groupedByMonth = useMemo(() => {
@@ -456,36 +411,18 @@ export function MemoLineApp() {
       ...rest,
       cover_url: toCanonicalStorageUrl(rest.cover_url),
     };
-    let savedRow: TimelineRecord | null = null;
     if (id) {
-      const { data } = await supabase
-        .from('records')
-        .update(normalized)
-        .eq('id', id)
-        .select()
-        .single();
-      savedRow = (data as TimelineRecord | null) ?? null;
+      await supabase.from('records').update(normalized).eq('id', id);
     } else {
-      const { data } = await supabase
-        .from('records')
-        .insert({ ...normalized, user_id: userId })
-        .select()
-        .single();
-      savedRow = (data as TimelineRecord | null) ?? null;
+      await supabase.from('records').insert({ ...normalized, user_id: userId });
     }
     await fetchAll();
-    if (savedRow) {
-      const resolved = savedRow;
-      showToast(id ? '已更新档案' : '已收入档案馆', '查看', () => {
-        setInspectItem(resolved);
-      });
-    }
   }
 
   async function handleSaveMany(payloads: Omit<TimelineRecord, 'id'>[]) {
     if (!userId || visitingFriend || payloads.length === 0) return;
     const supabase = createClient();
-    const { data } = await supabase
+    await supabase
       .from('records')
       .insert(
         payloads.map((p) => ({
@@ -493,13 +430,8 @@ export function MemoLineApp() {
           cover_url: toCanonicalStorageUrl(p.cover_url),
           user_id: userId,
         }))
-      )
-      .select();
+      );
     await fetchAll();
-    const first = (data as TimelineRecord[] | null)?.[0];
-    showToast(`已收入 ${payloads.length} 条档案`, first ? '查看' : undefined, first ? () => {
-      setInspectItem(first);
-    } : undefined);
   }
 
   async function handleChangeTier(id: string, nextTier: Tier | null) {
@@ -889,102 +821,6 @@ export function MemoLineApp() {
         )}
 
         <main className="px-6 pt-2">
-          {/* T3: 时间轴主视图顶部显性化筛选（分类 Chips + 状态快捷过滤条，周期视图隐藏） */}
-          {viewMode === 'gallery' && !cycleTypeKeys.has(typeFilter) && (
-            <div className="mb-5 space-y-2.5">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setTypeFilter('all')}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
-                    typeFilter === 'all'
-                      ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
-                      : 'border-black/10 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                  }`}
-                >
-                  全部
-                </button>
-                {RECORD_TYPES.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTypeFilter(t.id)}
-                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
-                      typeFilter === t.id
-                        ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
-                        : 'border-black/10 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-                {nonCycleCustomTypes.map((ct) => {
-                  const key = `custom:${ct.id}`;
-                  return (
-                    <button
-                      key={ct.id}
-                      type="button"
-                      onClick={() => setTypeFilter(key)}
-                      className={`shrink-0 px-3 py-1.5 rounded-full text-xs tracking-[0.06em] border transition-colors ${
-                        typeFilter === key
-                          ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
-                          : 'border-black/10 dark:border-white/15 text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                      }`}
-                    >
-                      {ct.name}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setStatusFilter(statusFilter === 'planned' ? 'all' : 'planned')
-                    }
-                    className={`px-2.5 py-1 rounded-md text-[11px] tracking-[0.06em] transition-colors ${
-                      statusFilter === 'planned'
-                        ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
-                        : 'bg-black/[0.045] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                    }`}
-                  >
-                    想看 / 计划
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setStatusFilter(
-                        statusFilter === 'in_progress' ? 'all' : 'in_progress'
-                      )
-                    }
-                    className={`px-2.5 py-1 rounded-md text-[11px] tracking-[0.06em] transition-colors ${
-                      statusFilter === 'in_progress'
-                        ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
-                        : 'bg-black/[0.045] dark:bg-white/[0.07] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
-                    }`}
-                  >
-                    在追 / 进行中
-                  </button>
-                </div>
-
-                {statusFilter === 'planned' && filtered.length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const pick = filtered[Math.floor(Math.random() * filtered.length)];
-                      if (pick) setInspectItem(pick);
-                    }}
-                    className="text-[11px] tracking-[0.06em] px-2.5 py-1 rounded-full bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium hover:opacity-85 transition-opacity shrink-0"
-                  >
-                    随机抽一个
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
           {((typeFilter !== 'all' && !cycleTypeKeys.has(typeFilter) && viewMode !== 'photos') ||
             statusFilter !== 'all' ||
             tagFilter) && (
@@ -1419,13 +1255,54 @@ export function MemoLineApp() {
                   </div>
                 )}
 
-                {/* 自定义分类管理（抽屉瘦身：移除高频筛选与快捷清单，仅保留低频分类管理） */}
-                {!visitingFriend && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
-                        自定义分类
-                      </span>
+                {/* 快捷清单（浅灰底色精致 Tag） */}
+                <div className="space-y-2.5">
+                  <div className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                    快捷清单
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter(statusFilter === 'planned' ? 'all' : 'planned');
+                        setTypeFilter('all');
+                        setViewMode('gallery');
+                        setDrawerOpen(false);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        statusFilter === 'planned'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                      }`}
+                    >
+                      想看 / 计划
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress');
+                        setTypeFilter('all');
+                        setViewMode('gallery');
+                        setDrawerOpen(false);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        statusFilter === 'in_progress'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111]'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#111111] dark:text-[#F4F3EF] hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                      }`}
+                    >
+                      在追 / 进行中
+                    </button>
+                  </div>
+                </div>
+
+                {/* 分类筛选（极简 Tag 样式） */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
+                      分类
+                    </span>
+                    {!visitingFriend && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1434,11 +1311,68 @@ export function MemoLineApp() {
                         }}
                         className="text-xs text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF] font-medium py-1 transition-colors"
                       >
-                        管理 / 新建 →
+                        + 自定义
                       </button>
-                    </div>
+                    )}
                   </div>
-                )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTypeFilter('all');
+                        if (viewMode === 'photos') setViewMode('gallery');
+                        setDrawerOpen(false);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
+                        typeFilter === 'all'
+                          ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                          : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                      }`}
+                    >
+                      全部
+                    </button>
+                    {RECORD_TYPES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter(t.id);
+                          if (t.id === 'photo') setViewMode('photos');
+                          else if (viewMode === 'photos') setViewMode('gallery');
+                          setDrawerOpen(false);
+                        }}
+                        className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
+                          typeFilter === t.id
+                            ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                            : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                    {nonCycleCustomTypes.map((ct) => {
+                      const key = `custom:${ct.id}`;
+                      return (
+                        <button
+                          key={ct.id}
+                          type="button"
+                          onClick={() => {
+                            setTypeFilter(key);
+                            if (viewMode === 'photos') setViewMode('gallery');
+                            setDrawerOpen(false);
+                          }}
+                          className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs transition-colors ${
+                            typeFilter === key
+                              ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] font-medium'
+                              : 'bg-black/[0.05] dark:bg-white/[0.08] text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                          }`}
+                        >
+                          {ct.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {/* 私密周期（与画廊分类完全隔离） */}
                 {cycleCustomTypes.length > 0 && (
@@ -1660,14 +1594,7 @@ export function MemoLineApp() {
                     showNewBadge={inspectItem.status === 'planned'}
                     onUnwrap={
                       !visitingFriend
-                        ? () => {
-                            const prevStatus = inspectItem.status;
-                            const targetId = inspectItem.id;
-                            handleChangeStatus(targetId, 'in_progress');
-                            showToast('已标记为在读', '撤销', () => {
-                              handleChangeStatus(targetId, prevStatus);
-                            });
-                          }
+                        ? () => handleChangeStatus(inspectItem.id, 'in_progress')
                         : undefined
                     }
                   />
@@ -2057,33 +1984,6 @@ export function MemoLineApp() {
               {quickCycleSaving ? '保存中...' : '确认记录'}
             </button>
           </form>
-        </div>
-      )}
-
-      {/* 全局轻量化操作反馈 Toast */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] flex items-center gap-3 px-4 py-2.5 rounded-full bg-[#111111]/92 dark:bg-[#F4F3EF]/95 text-[#F7F6F2] dark:text-[#111111] backdrop-blur-md shadow-[0_12px_32px_rgba(0,0,0,0.22)] text-xs tracking-[0.06em] whitespace-nowrap"
-        >
-          <span>{toast.message}</span>
-          {toast.actionLabel && toast.onAction && (
-            <>
-              <span className="opacity-30">·</span>
-              <button
-                type="button"
-                onClick={() => {
-                  const fn = toast.onAction;
-                  setToast(null);
-                  fn?.();
-                }}
-                className="font-semibold text-[#6B95FF] dark:text-[#002FA7] hover:opacity-80 transition-opacity"
-              >
-                {toast.actionLabel}
-              </button>
-            </>
-          )}
         </div>
       )}
     </div>
