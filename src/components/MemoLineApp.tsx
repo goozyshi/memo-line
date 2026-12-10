@@ -404,7 +404,7 @@ export function MemoLineApp() {
   );
 
   async function handleSave(payload: Omit<TimelineRecord, 'id'> & { id?: string }) {
-    if (!userId) return;
+    if (!userId || visitingFriend) return;
     const supabase = createClient();
     const { id, ...rest } = payload;
     const normalized = {
@@ -420,7 +420,7 @@ export function MemoLineApp() {
   }
 
   async function handleSaveMany(payloads: Omit<TimelineRecord, 'id'>[]) {
-    if (!userId || payloads.length === 0) return;
+    if (!userId || visitingFriend || payloads.length === 0) return;
     const supabase = createClient();
     await supabase
       .from('records')
@@ -435,6 +435,7 @@ export function MemoLineApp() {
   }
 
   async function handleChangeTier(id: string, nextTier: Tier | null) {
+    if (visitingFriend) return;
     setRecords((prev) =>
       prev.map((r) => (r.id === id ? { ...r, tier: nextTier } : r))
     );
@@ -446,6 +447,7 @@ export function MemoLineApp() {
   }
 
   async function handleChangeStatus(id: string, nextStatus: RecordStatus) {
+    if (visitingFriend) return;
     setRecords((prev) =>
       prev.map((r) => (r.id === id ? { ...r, status: nextStatus } : r))
     );
@@ -457,6 +459,7 @@ export function MemoLineApp() {
   }
 
   async function handleDelete(id: string) {
+    if (visitingFriend) return;
     const target = records.find((r) => r.id === id);
     const supabase = createClient();
     await supabase.from('records').delete().eq('id', id);
@@ -471,7 +474,7 @@ export function MemoLineApp() {
     color: string;
     is_cycle: boolean;
   }) {
-    if (!userId) return;
+    if (!userId || visitingFriend) return;
     const supabase = createClient();
     const { data } = await supabase
       .from('custom_types')
@@ -484,6 +487,7 @@ export function MemoLineApp() {
   }
 
   async function handleSaveProfileName() {
+    if (visitingFriend) return;
     const trimmed = profileInput.trim();
     if (!userId || !trimmed || trimmed === profileName) return;
     setProfileName(trimmed);
@@ -494,6 +498,7 @@ export function MemoLineApp() {
   }
 
   async function handleRenameCustomType(id: string, name: string) {
+    if (visitingFriend) return;
     const supabase = createClient();
     const { error } = await supabase
       .from('custom_types')
@@ -507,6 +512,7 @@ export function MemoLineApp() {
   }
 
   async function handleDeleteCustomType(id: string) {
+    if (visitingFriend) return;
     const supabase = createClient();
     await supabase.from('custom_types').delete().eq('id', id);
     setCustomTypes((prev) => prev.filter((c) => c.id !== id));
@@ -873,6 +879,7 @@ export function MemoLineApp() {
               records={filtered}
               accentColor={activeAccentColor}
               activeCustomType={activeCustomType}
+              readOnly={Boolean(visitingFriend)}
               onSelectRecord={(item) => setInspectItem(item)}
             />
           ) : viewMode === 'photos' ? (
@@ -880,18 +887,26 @@ export function MemoLineApp() {
               records={filtered}
               typeFilter={typeFilter}
               onSelectRecord={(item) => setInspectItem(item)}
-              onEdit={(item) => {
-                setEditing(item);
-                setModalOpen(true);
-              }}
-              onShare={(item) =>
-                setShareTarget({ type: 'item', id: item.id, label: item.title })
+              onEdit={
+                !visitingFriend
+                  ? (item) => {
+                      setEditing(item);
+                      setModalOpen(true);
+                    }
+                  : undefined
+              }
+              onShare={
+                !visitingFriend
+                  ? (item) =>
+                      setShareTarget({ type: 'item', id: item.id, label: item.title })
+                  : undefined
               }
             />
           ) : viewMode === 'tier' ? (
             <TierBoard
               records={filtered}
-              onChangeTier={handleChangeTier}
+              readOnly={Boolean(visitingFriend)}
+              onChangeTier={visitingFriend ? async () => {} : handleChangeTier}
               onSelectRecord={(item) => setInspectItem(item)}
             />
           ) : filtered.length === 0 ? (
@@ -900,7 +915,7 @@ export function MemoLineApp() {
                 Empty Archive
               </p>
               <p className="text-sm text-[#6B6963] dark:text-[#8E8D88]">
-                点击下方 + 收藏第一件作品
+                {visitingFriend ? '好友暂未公开此类作品' : '点击下方 + 收藏第一件作品'}
               </p>
             </div>
           ) : typeFilter === 'event' || typeFilter.startsWith('custom:') ? (
@@ -921,6 +936,10 @@ export function MemoLineApp() {
                         key={item.id}
                         type="button"
                         onClick={() => {
+                          if (visitingFriend) {
+                            setInspectItem(item);
+                            return;
+                          }
                           setEditing(item);
                           setModalOpen(true);
                         }}
@@ -1283,16 +1302,18 @@ export function MemoLineApp() {
                     <span className="text-[11px] tracking-[0.16em] uppercase text-[#5C5B57] dark:text-[#A1A09A]">
                       分类
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawerOpen(false);
-                        setCustomTypeOpen(true);
-                      }}
-                      className="text-xs text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF] font-medium py-1 transition-colors"
-                    >
-                      + 自定义
-                    </button>
+                    {!visitingFriend && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          setCustomTypeOpen(true);
+                        }}
+                        className="text-xs text-[#5C5B57] dark:text-[#A1A09A] hover:text-[#111111] dark:hover:text-[#F4F3EF] font-medium py-1 transition-colors"
+                      >
+                        + 自定义
+                      </button>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -1400,48 +1421,52 @@ export function MemoLineApp() {
                     <Users className="w-3.5 h-3.5" />
                     好友档案室
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDrawerOpen(false);
-                      setShareManageOpen(true);
-                    }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15 font-medium"
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    分享管理
-                  </button>
+                  {!visitingFriend && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setShareManageOpen(true);
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15 font-medium"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      分享管理
+                    </button>
+                  )}
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadFile(
-                        JSON.stringify(records, null, 2),
-                        'application/json',
-                        'json'
-                      )
-                    }
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    JSON
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadFile(
-                        recordsToCsv(records, customTypes),
-                        'text/csv;charset=utf-8',
-                        'csv'
-                      )
-                    }
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    CSV
-                  </button>
-                </div>
+                {!visitingFriend && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadFile(
+                          JSON.stringify(records, null, 2),
+                          'application/json',
+                          'json'
+                        )
+                      }
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadFile(
+                          recordsToCsv(records, customTypes),
+                          'text/csv;charset=utf-8',
+                          'csv'
+                        )
+                      }
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 border border-black/12 dark:border-white/15"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      CSV
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -1687,50 +1712,52 @@ export function MemoLineApp() {
                 </div>
               )}
 
-              {/* 底部极简操作：图标 + 文字，大面积留白 */}
-              <div className="mt-9 flex items-center justify-center gap-12">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = inspectItem;
-                    setInspectItem(null);
-                    setEditing(target);
-                    setModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
-                >
-                  <Pencil className="w-3.5 h-3.5 stroke-[1.6]" />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = inspectItem;
-                    setInspectItem(null);
-                    setShareTarget({
-                      type: 'item',
-                      id: target.id,
-                      label: target.title,
-                    });
-                  }}
-                  className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
-                >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="square"
+              {/* 底部极简操作：图标 + 文字，大面积留白（仅本人档案可编辑/分享） */}
+              {!visitingFriend && (
+                <div className="mt-9 flex items-center justify-center gap-12">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = inspectItem;
+                      setInspectItem(null);
+                      setEditing(target);
+                      setModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
                   >
-                    <path d="M4 17V20H20V17" />
-                    <path d="M12 15V4" />
-                    <path d="M7 9L12 4L17 9" />
-                  </svg>
-                  Share
-                </button>
-              </div>
+                    <Pencil className="w-3.5 h-3.5 stroke-[1.6]" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = inspectItem;
+                      setInspectItem(null);
+                      setShareTarget({
+                        type: 'item',
+                        id: target.id,
+                        label: target.title,
+                      });
+                    }}
+                    className="inline-flex items-center gap-2 py-2 text-[11px] tracking-[0.2em] uppercase text-[#111111]/75 dark:text-white/75 hover:text-[#002FA7] dark:hover:text-[#4C7DFF] transition-colors"
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="square"
+                    >
+                      <path d="M4 17V20H20V17" />
+                      <path d="M12 15V4" />
+                      <path d="M7 9L12 4L17 9" />
+                    </svg>
+                    Share
+                  </button>
+                </div>
+              )}
               </div>
             </div>
           </div>
@@ -1843,8 +1870,8 @@ export function MemoLineApp() {
         </div>
       )}
 
-      <CustomTypeModal
-        open={customTypeOpen}
+        <CustomTypeModal
+          open={customTypeOpen && !visitingFriend}
         customTypes={customTypes}
         onClose={() => setCustomTypeOpen(false)}
         onCreate={handleCreateCustomType}

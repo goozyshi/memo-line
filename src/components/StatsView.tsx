@@ -13,6 +13,7 @@ interface StatsViewProps {
   records: TimelineRecord[];
   accentColor: string;
   activeCustomType?: CustomType | null;
+  readOnly?: boolean;
   onSelectRecord: (record: TimelineRecord) => void;
 }
 
@@ -86,6 +87,7 @@ export function StatsView({
   records,
   accentColor,
   activeCustomType,
+  readOnly = false,
   onSelectRecord,
 }: StatsViewProps) {
   const currentYear = new Date().getFullYear();
@@ -521,7 +523,9 @@ export function StatsView({
                         {item.notes || gapLabel}
                       </p>
                     </div>
-                    <Pencil className="w-3.5 h-3.5 text-[#767570] dark:text-[#A1A09A] opacity-45 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shrink-0" />
+                    {!readOnly && (
+                      <Pencil className="w-3.5 h-3.5 text-[#767570] dark:text-[#A1A09A] opacity-45 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shrink-0" />
+                    )}
                   </button>
                 );
               })}

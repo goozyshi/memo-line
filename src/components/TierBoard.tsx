@@ -10,12 +10,14 @@ import {
 
 interface TierBoardProps {
   records: TimelineRecord[];
+  readOnly?: boolean;
   onChangeTier: (id: string, tier: Tier | null) => Promise<void>;
   onSelectRecord: (record: TimelineRecord) => void;
 }
 
 export function TierBoard({
   records,
+  readOnly = false,
   onChangeTier,
   onSelectRecord,
 }: TierBoardProps) {
@@ -71,15 +73,23 @@ export function TierBoard({
         return (
           <section
             key={bucket.key}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOverBucket(bucket.key);
-            }}
-            onDragLeave={() => setOverBucket(null)}
-            onDrop={(e) => {
-              e.preventDefault();
-              handleDrop(bucket.key);
-            }}
+            onDragOver={
+              readOnly
+                ? undefined
+                : (e) => {
+                    e.preventDefault();
+                    setOverBucket(bucket.key);
+                  }
+            }
+            onDragLeave={readOnly ? undefined : () => setOverBucket(null)}
+            onDrop={
+              readOnly
+                ? undefined
+                : (e) => {
+                    e.preventDefault();
+                    handleDrop(bucket.key);
+                  }
+            }
             className={`transition-colors ${
               isEmpty ? 'py-1' : 'space-y-4'
             }`}
@@ -132,12 +142,16 @@ export function TierBoard({
                     >
                       <button
                         type="button"
-                        draggable
-                        onDragStart={() => setDraggingId(item.id)}
-                        onDragEnd={() => {
-                          setDraggingId(null);
-                          setOverBucket(null);
-                        }}
+                        draggable={!readOnly}
+                        onDragStart={readOnly ? undefined : () => setDraggingId(item.id)}
+                        onDragEnd={
+                          readOnly
+                            ? undefined
+                            : () => {
+                                setDraggingId(null);
+                                setOverBucket(null);
+                              }
+                        }
                         onClick={() => onSelectRecord(item)}
                         className={`group block w-full text-left focus:outline-none transition ${
                           draggingId === item.id ? 'opacity-35 scale-95' : ''
