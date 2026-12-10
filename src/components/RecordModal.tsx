@@ -105,6 +105,9 @@ export function RecordModal({
   );
   const [metadata, setMetadata] = useState(initial?.metadata ?? {});
   const [platform, setPlatform] = useState(initial?.metadata?.platform ?? '');
+  const [subtitleInput, setSubtitleInput] = useState(
+    initial?.metadata?.original_title ?? ''
+  );
   const [playHours, setPlayHours] = useState(
     typeof initial?.metadata?.play_hours === 'number' && initial.metadata.play_hours > 0
       ? String(initial.metadata.play_hours)
@@ -143,6 +146,7 @@ export function RecordModal({
     setCoverSource(initial?.cover_source ?? (initial?.cover_url ? 'external' : 'none'));
     setMetadata(initial?.metadata ?? {});
     setPlatform(initial?.metadata?.platform ?? '');
+    setSubtitleInput(initial?.metadata?.original_title ?? '');
     setPlayHours(
       typeof initial?.metadata?.play_hours === 'number' && initial.metadata.play_hours > 0
         ? String(initial.metadata.play_hours)
@@ -267,8 +271,7 @@ export function RecordModal({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitRecord(continueAfter: boolean) {
     const finalTitle =
       title.trim() ||
       (isPhotoMode
@@ -299,7 +302,16 @@ export function RecordModal({
             };
           })
         );
-        onClose();
+        if (continueAfter) {
+          setTitle('');
+          setNotes('');
+          setPhotoUrls([]);
+          setCoverUrl(null);
+          setCoverSource('none');
+          setPhotoDates({});
+        } else {
+          onClose();
+        }
       } finally {
         setSaving(false);
       }
@@ -314,7 +326,11 @@ export function RecordModal({
         .map((t) => t.trim())
         .filter(Boolean);
 
-      const nextMetadata = { ...metadata };
+      const nextMetadata = { ...metadata, user_overridden: true };
+      const trimmedSubtitle = subtitleInput.trim();
+      if (trimmedSubtitle) nextMetadata.original_title = trimmedSubtitle;
+      else delete nextMetadata.original_title;
+
       if (recordType === 'game') {
         const trimmedPlatform = platform.trim();
         if (trimmedPlatform) nextMetadata.platform = trimmedPlatform;
@@ -344,10 +360,35 @@ export function RecordModal({
         cover_source: coverUrl ? coverSource : 'none',
         metadata: nextMetadata,
       });
-      onClose();
+      if (continueAfter && !isEditing) {
+        setQuery('');
+        setCandidates([]);
+        setTitle('');
+        setSubtitleInput('');
+        setNotes('');
+        setTagsInput('');
+        setTier(null);
+        setCoverUrl(null);
+        setCoverSource('none');
+        setPhotoUrls([]);
+        setMetadata({});
+        setPlatform('');
+        setPlayHours('');
+        setAllAchievements(false);
+        if (!isPhotoMode && !isCycleMode) {
+          setStep('search');
+        }
+      } else {
+        onClose();
+      }
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await submitRecord(false);
   }
 
   return (
@@ -758,6 +799,13 @@ export function RecordModal({
             )}
 
             <input
+              value={subtitleInput}
+              onChange={(e) => setSubtitleInput(e.target.value)}
+              placeholder="副标题 / 原名 / 作者（可选）"
+              className="w-full min-h-[44px] bg-transparent border-b border-black/15 dark:border-white/15 py-2 text-sm text-[#111111] dark:text-[#F4F3EF] placeholder:text-[#8E8D88] outline-none focus:border-[#111111] dark:focus:border-[#F4F3EF] transition-colors"
+            />
+
+            <input
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="标签（空格分隔）"
@@ -795,13 +843,25 @@ export function RecordModal({
                 </button>
               )}
 
-              <button
-                type="submit"
-                disabled={saving || !title.trim()}
-                className="min-h-[44px] rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] px-7 text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-40 transition"
-              >
-                {saving ? '保存中...' : '保存'}
-              </button>
+              <div className="flex items-center gap-2">
+                {!isEditing && (
+                  <button
+                    type="button"
+                    disabled={saving || !title.trim()}
+                    onClick={() => submitRecord(true)}
+                    className="min-h-[44px] rounded-full border border-black/15 dark:border-white/20 px-4 text-xs tracking-[0.12em] text-[#111111] dark:text-[#F4F3EF] hover:border-[#111111] dark:hover:border-[#F4F3EF] disabled:opacity-40 transition"
+                  >
+                    保存并继续
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={saving || !title.trim()}
+                  className="min-h-[44px] rounded-full bg-[#111111] dark:bg-[#F4F3EF] text-[#F7F6F2] dark:text-[#111111] px-7 text-xs tracking-[0.2em] uppercase font-medium hover:opacity-90 disabled:opacity-40 transition"
+                >
+                  {saving ? '保存中...' : '保存'}
+                </button>
+              </div>
             </div>
           </form>
         )}
