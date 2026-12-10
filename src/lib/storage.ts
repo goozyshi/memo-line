@@ -221,14 +221,25 @@ function parseExifDateFromBuffer(buf: ArrayBuffer): string | null {
   return null;
 }
 
-/** 优先读取照片 EXIF 拍摄日期，兜底使用文件修改日期 */
-export async function extractPhotoDate(file: File): Promise<string | null> {
+/** 优先读取照片 EXIF 拍摄日期，兜底使用文件修改日期，并标明来源 */
+export async function extractPhotoDateMeta(
+  file: File
+): Promise<{ date: string | null; source: 'exif' | 'file' }> {
   try {
     const slice = await file.slice(0, 131072).arrayBuffer();
     const exifDate = parseExifDateFromBuffer(slice);
-    if (exifDate) return exifDate;
+    if (exifDate) return { date: exifDate, source: 'exif' };
   } catch {
     // Fallback to lastModified
   }
-  return file.lastModified ? toLocalISODate(file.lastModified) : null;
+  return {
+    date: file.lastModified ? toLocalISODate(file.lastModified) : null,
+    source: 'file',
+  };
+}
+
+/** 优先读取照片 EXIF 拍摄日期，兜底使用文件修改日期 */
+export async function extractPhotoDate(file: File): Promise<string | null> {
+  const { date } = await extractPhotoDateMeta(file);
+  return date;
 }

@@ -10,6 +10,7 @@ interface BookShrinkWrapCoverProps {
   isSealed: boolean;
   showNewBadge?: boolean;
   onUnwrap?: () => void;
+  onReseal?: () => void;
 }
 
 export function BookShrinkWrapCover({
@@ -19,6 +20,7 @@ export function BookShrinkWrapCover({
   isSealed,
   showNewBadge = false,
   onUnwrap,
+  onReseal,
 }: BookShrinkWrapCoverProps) {
   const [phase, setPhase] = useState<'sealed' | 'tearing' | 'torn' | 'sealing'>(
     isSealed ? 'sealed' : 'torn'
@@ -68,7 +70,7 @@ export function BookShrinkWrapCover({
   return (
     <div
       style={{ perspective: '950px' }}
-      className="relative w-44 aspect-[2/3] select-none"
+      className="relative h-[clamp(212px,30dvh,264px)] w-auto aspect-[2/3] select-none"
     >
       {/* 底层深暖灰硬壳书底（比书页略宽 2px，稳稳托住整本书） */}
       <div
@@ -98,11 +100,17 @@ export function BookShrinkWrapCover({
         aria-label={phase === 'sealed' ? '点击拆开塑封并翻开阅读' : undefined}
         onClick={() => {
           if (phase === 'sealed') triggerTear(true);
+          else if (phase === 'torn' && onReseal) onReseal();
         }}
         onKeyDown={(e) => {
-          if (phase === 'sealed' && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault();
-            triggerTear(true);
+          if (e.key === 'Enter' || e.key === ' ') {
+            if (phase === 'sealed') {
+              e.preventDefault();
+              triggerTear(true);
+            } else if (phase === 'torn' && onReseal) {
+              e.preventDefault();
+              onReseal();
+            }
           }
         }}
         style={{
@@ -110,7 +118,9 @@ export function BookShrinkWrapCover({
           transform: isReadingOpen ? 'rotateY(-18deg)' : 'rotateY(0deg)',
         }}
         className={`relative w-full h-full overflow-hidden rounded-[2px] shadow-[0_20px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.55)] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          phase === 'sealed' ? 'cursor-pointer active:scale-[0.985]' : ''
+          phase === 'sealed' || (phase === 'torn' && onReseal)
+            ? 'cursor-pointer active:scale-[0.985]'
+            : ''
         }`}
       >
         {/* 原始书封：撕开瞬间通透提亮 */}

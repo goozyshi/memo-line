@@ -23,7 +23,8 @@ export function TierBoard({
 }: TierBoardProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overBucket, setOverBucket] = useState<string | null>(null);
-  const [quickPickId, setQuickPickId] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [movingRecord, setMovingRecord] = useState<TimelineRecord | null>(null);
 
   const buckets: {
     key: Tier | 'unranked';
@@ -64,7 +65,30 @@ export function TierBoard({
   }
 
   return (
-    <div className="pt-4 space-y-10">
+    <div className="pt-2 space-y-10">
+      {!readOnly && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] text-[#767570] dark:text-[#8E8D88]">
+            {editMode
+              ? '编辑模式：点选作品跨级移动，桌面端支持拖拽'
+              : '浏览模式：点击作品查看详情'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setEditMode((v) => !v);
+              setMovingRecord(null);
+            }}
+            className={`px-3 py-1.5 rounded-full text-[11px] tracking-[0.12em] border transition-colors ${
+              editMode
+                ? 'bg-[#111111] text-[#F7F6F2] border-[#111111] dark:bg-[#F4F3EF] dark:text-[#111111] dark:border-[#F4F3EF] font-medium'
+                : 'border-black/15 dark:border-white/20 text-[#5C5B57] dark:text-[#A1A09A]'
+            }`}
+          >
+            {editMode ? '完成调级' : '编辑评级'}
+          </button>
+        </div>
+      )}
       {buckets.map((bucket) => {
         const isOver = overBucket === bucket.key;
         const isEmpty = bucket.items.length === 0;
@@ -129,7 +153,7 @@ export function TierBoard({
             {!isEmpty && (
               <div className="no-scrollbar pt-1 pb-4 flex items-end gap-4 overflow-x-auto snap-x snap-mandatory">
                 {bucket.items.map((item) => {
-                  const isPicked = quickPickId === item.id;
+                  const isSelectedForMove = movingRecord?.id === item.id;
                   const cardWidth =
                     item.type === 'music' ? 'w-[144px]' : 'w-[96px]';
                   const aspectClass =
@@ -142,19 +166,31 @@ export function TierBoard({
                     >
                       <button
                         type="button"
-                        draggable={!readOnly}
-                        onDragStart={readOnly ? undefined : () => setDraggingId(item.id)}
+                        draggable={!readOnly && editMode}
+                        onDragStart={
+                          !readOnly && editMode ? () => setDraggingId(item.id) : undefined
+                        }
                         onDragEnd={
-                          readOnly
-                            ? undefined
-                            : () => {
+                          !readOnly && editMode
+                            ? () => {
                                 setDraggingId(null);
                                 setOverBucket(null);
                               }
+                            : undefined
                         }
-                        onClick={() => onSelectRecord(item)}
+                        onClick={() => {
+                          if (!readOnly && editMode) {
+                            setMovingRecord(isSelectedForMove ? null : item);
+                          } else {
+                            onSelectRecord(item);
+                          }
+                        }}
                         className={`group block w-full text-left focus:outline-none transition ${
                           draggingId === item.id ? 'opacity-35 scale-95' : ''
+                        } ${
+                          isSelectedForMove
+                            ? 'ring-2 ring-[#002FA7] dark:ring-[#4C7DFF] ring-offset-2 ring-offset-[#F7F6F2] dark:ring-offset-[#0B0B0C]'
+                            : ''
                         }`}
                       >
                         <div className="shadow-[0_10px_22px_rgba(0,0,0,0.09)] dark:shadow-[0_10px_24px_rgba(0,0,0,0.45)]">
@@ -178,6 +214,54 @@ export function TierBoard({
           </section>
         );
       })}
+
+      {/* T2: 移动端/编辑模式底部等级目标条，一次点击完成跨级 */}
+      {!readOnly && editMode && movingRecord && (
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-[#111111]/95 dark:bg-[#F4F3EF]/95 text-[#F7F6F2] dark:text-[#111111] backdrop-blur-xl px-4 py-3 shadow-2xl space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate font-medium">移动「{movingRecord.title}」至：</span>
+            <button
+              type="button"
+              onClick={() => setMovingRecord(null)}
+              className="text-[11px] opacity-65 hover:opacity-100 shrink-0"
+            >
+              取消
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {TIER_LIST.map((t) => {
+              const active = movingRecord.tier === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={async () => {
+                    await onChangeTier(movingRecord.id, t);
+                    setMovingRecord(null);
+                  }}
+                  className={`flex-1 h-9 rounded-lg font-serif text-sm transition ${
+                    active
+                      ? 'bg-[#002FA7] text-white'
+                      : 'bg-white/10 dark:bg-black/10 hover:bg-white/20 dark:hover:bg-black/20'
+                  }`}
+                >
+                  {t}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={async () => {
+                await onChangeTier(movingRecord.id, null);
+                setMovingRecord(null);
+              }}
+              className="px-2.5 h-9 rounded-lg text-[11px] bg-white/10 dark:bg-black/10 hover:bg-white/20 dark:hover:bg-black/20"
+            >
+              清除
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

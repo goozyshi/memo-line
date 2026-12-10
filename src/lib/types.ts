@@ -30,6 +30,8 @@ export interface RecordMetadata {
   platform?: string;
   play_hours?: number;
   all_achievements?: boolean;
+  cycle_intensity?: number;
+  cycle_symptoms?: string[];
 }
 
 export interface TimelineRecord {

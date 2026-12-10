@@ -30,14 +30,12 @@ export async function createClient() {
 
 /**
  * 仅用于服务端对已授权的公开分享记录（get_shared_content 返回结果）签发私有 photos 桶短期 Signed URL。
- * 未配置 SUPABASE_SERVICE_ROLE_KEY 时优雅降级，原样返回。
+ * 优先使用 SUPABASE_SERVICE_ROLE_KEY（支持匿名访客）；未配置时降级用当前会话客户端（支持已登录作者本地预览）。
  */
 export async function resolveSharedSignedUrls<
   T extends { cover_url: string | null },
 >(records: T[], expiresIn = 3600): Promise<T[]> {
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!serviceRoleKey || !supabaseUrl || records.length === 0) return records;
+  if (records.length === 0) return records;
 
   const pathSet = new Set<string>();
   for (const r of records) {
@@ -47,15 +45,20 @@ export async function resolveSharedSignedUrls<
   const paths = Array.from(pathSet);
   if (paths.length === 0) return records;
 
-  const admin = createSupabaseClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const storageClient =
+    serviceRoleKey && supabaseUrl
+      ? createSupabaseClient(supabaseUrl, serviceRoleKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        })
+      : await createClient();
 
   const signedMap = new Map<string, string>();
   const chunkSize = 100;
   for (let i = 0; i < paths.length; i += chunkSize) {
     const chunk = paths.slice(i, i + chunkSize);
-    const { data, error } = await admin.storage
+    const { data, error } = await storageClient.storage
       .from('photos')
       .createSignedUrls(chunk, expiresIn);
     if (!error && data) {
