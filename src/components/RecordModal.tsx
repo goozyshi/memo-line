@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ImagePlus, Search, Trash2, Trophy, X } from 'lucide-react';
+import { ChevronDown, ImagePlus, Loader2, Pause, Play, Search, Trash2, Trophy, X } from 'lucide-react';
 import { Cover } from './Cover';
 import { extractPhotoDateMeta, uploadPhotoToStorage } from '@/lib/storage';
 import {
@@ -85,6 +85,70 @@ export function RecordModal({
   const [query, setQuery] = useState('');
   const [candidates, setCandidates] = useState<SearchCandidate[]>([]);
   const [searching, setSearching] = useState(false);
+  const [playingPreviewId, setPlayingPreviewId] = useState<string | null>(null);
+  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
+  const [unavailablePreviewIds, setUnavailablePreviewIds] = useState<Record<string, boolean>>({});
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewCacheRef = useRef<Map<string, string | null>>(new Map());
+
+  function stopCandidatePreview() {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    setPlayingPreviewId(null);
+  }
+
+  useEffect(() => {
+    if (!open || step !== 'search') {
+      stopCandidatePreview();
+    }
+  }, [open, step]);
+
+  useEffect(() => {
+    return () => stopCandidatePreview();
+  }, []);
+
+  async function toggleCandidatePreview(c: SearchCandidate) {
+    if (playingPreviewId === c.external_id) {
+      stopCandidatePreview();
+      return;
+    }
+    stopCandidatePreview();
+
+    let url = previewCacheRef.current.get(c.external_id);
+    if (url === undefined) {
+      setLoadingPreviewId(c.external_id);
+      try {
+        const q = [c.title, c.creators?.[0]].filter(Boolean).join(' ');
+        const params = new URLSearchParams({ id: c.external_id, q });
+        const res = await fetch(`/api/music-preview?${params.toString()}`);
+        const data = (await res.json()) as { previewUrl?: string | null };
+        url = data.previewUrl ?? null;
+      } catch {
+        url = null;
+      } finally {
+        setLoadingPreviewId((prev) => (prev === c.external_id ? null : prev));
+      }
+      previewCacheRef.current.set(c.external_id, url);
+    }
+
+    if (!url) {
+      setUnavailablePreviewIds((prev) => ({ ...prev, [c.external_id]: true }));
+      return;
+    }
+
+    const audio = new Audio(url);
+    previewAudioRef.current = audio;
+    audio.onended = () => setPlayingPreviewId(null);
+    audio.onerror = () => setPlayingPreviewId(null);
+    try {
+      await audio.play();
+      setPlayingPreviewId(c.external_id);
+    } catch {
+      setPlayingPreviewId(null);
+    }
+  }
 
   const [title, setTitle] = useState(initial?.title ?? '');
   const [status, setStatus] = useState<RecordStatus>(initial?.status ?? 'completed');
@@ -441,29 +505,77 @@ export function RecordModal({
               <p className="text-xs text-[#8E8D88]">搜索中...</p>
             )}
 
-            <div className="space-y-1">
-              {candidates.map((c) => (
-                <button
-                  key={c.external_id}
-                  type="button"
-                  onClick={() => pickCandidate(c)}
-                  className="w-full flex items-center gap-3.5 py-2 px-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] text-left transition"
-                >
-                  <Cover
-                    title={c.title}
-                    coverUrl={c.cover_url}
-                    className={c.type === 'music' ? 'w-11 h-11' : 'w-9 h-13'}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium text-sm truncate">{c.title}</div>
-                    {c.subtitle && (
-                      <div className="text-[11px] text-[#8E8D88] mt-0.5 truncate">
-                        {c.subtitle}
+            <div className="space-y-0.5">
+              {candidates.map((c) => {
+                const isPlaying = playingPreviewId === c.external_id;
+                const isLoading = loadingPreviewId === c.external_id;
+                const isUnavailable = Boolean(unavailablePreviewIds[c.external_id]);
+                return (
+                  <div
+                    key={c.external_id}
+                    className={`w-[calc(100%+1.25rem)] -mx-2.5 flex items-center gap-2 py-2 px-2.5 rounded-xl transition-colors ${
+                      isPlaying
+                        ? 'bg-black/[0.045] dark:bg-white/[0.06]'
+                        : 'hover:bg-black/[0.035] dark:hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopCandidatePreview();
+                        pickCandidate(c);
+                      }}
+                      className="min-w-0 flex-1 flex items-center gap-3.5 text-left"
+                    >
+                      <Cover
+                        title={c.title}
+                        coverUrl={c.cover_url}
+                        className={c.type === 'music' ? 'w-11 h-11 rounded-md' : 'w-9 h-13 rounded-sm'}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-[14px] leading-snug truncate text-[#111111] dark:text-[#F4F3EF]">
+                          {c.title}
+                        </div>
+                        {c.subtitle && (
+                          <div className="text-[11px] text-[#767570] dark:text-[#8E8D88] mt-0.5 truncate">
+                            {c.subtitle}
+                          </div>
+                        )}
                       </div>
+                    </button>
+                    {c.type === 'music' && (
+                      <button
+                        type="button"
+                        disabled={isLoading || isUnavailable}
+                        onClick={() => void toggleCandidatePreview(c)}
+                        aria-label={isPlaying ? '暂停试听' : '试听 30 秒'}
+                        title={
+                          isUnavailable
+                            ? '暂无试听'
+                            : isPlaying
+                              ? '暂停试听'
+                              : '试听 30 秒'
+                        }
+                        className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-all ${
+                          isPlaying
+                            ? 'bg-[#111111] text-[#F7F6F2] dark:bg-[#F4F3EF] dark:text-[#111111] shadow-sm'
+                            : isUnavailable
+                              ? 'text-[#8E8D88]/30 cursor-not-allowed'
+                              : 'text-[#8E8D88] hover:bg-black/[0.06] dark:hover:bg-white/[0.09] hover:text-[#111111] dark:hover:text-[#F4F3EF]'
+                        }`}
+                      >
+                        {isLoading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isPlaying ? (
+                          <Pause className="w-3.5 h-3.5 fill-current" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                        )}
+                      </button>
                     )}
                   </div>
-                </button>
-              ))}
+                );
+              })}
             </div>
 
             <button

@@ -692,6 +692,9 @@ export function MemoLineApp() {
                               aria-checked={active}
                               onClick={() => {
                                 setTypeFilter(opt.id);
+                                if (opt.id !== 'all') {
+                                  setTimelineLayout('wall');
+                                }
                                 if (
                                   viewMode === 'tier' &&
                                   opt.id !== 'all' &&
@@ -1434,6 +1437,7 @@ export function MemoLineApp() {
                         type="button"
                         onClick={() => {
                           setTypeFilter(t.id);
+                          setTimelineLayout('wall');
                           if (t.id === 'photo') setViewMode('photos');
                           else if (viewMode === 'photos') setViewMode('gallery');
                           setDrawerOpen(false);
@@ -1455,6 +1459,7 @@ export function MemoLineApp() {
                           type="button"
                           onClick={() => {
                             setTypeFilter(key);
+                            setTimelineLayout('wall');
                             if (viewMode === 'photos') setViewMode('gallery');
                             setDrawerOpen(false);
                           }}

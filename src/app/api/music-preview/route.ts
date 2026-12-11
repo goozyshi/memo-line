@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
 
   try {
     // 1. 优先用 iTunes collectionId 精确查专辑内第一首带试听的音轨
-    const numericId = externalId.replace(/^itunes:/, '');
+    const numericId = externalId.replace(/^itunes:(?:music:)?/, '');
     if (/^\d+$/.test(numericId)) {
       for (const country of ['us', 'cn']) {
         const lookupRes = await fetch(
