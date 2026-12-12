@@ -6,16 +6,27 @@ function upgradeItunesArtwork(url?: string): string | null {
   return url.replace(/\d+x\d+bb/, '600x600bb');
 }
 
+function normalizeReleaseDate(raw?: string | number | null): string | undefined {
+  if (raw == null) return undefined;
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  if (/^\d{4}-\d{2}$/.test(s)) return `${s}-01`;
+  if (/^\d{4}$/.test(s)) return `${s}-01-01`;
+  return undefined;
+}
+
 async function searchItunes(
   q: string,
   entity: string,
-  type: BuiltinRecordType
+  type: BuiltinRecordType,
+  options?: { country?: string; lang?: string; limit?: number }
 ): Promise<SearchCandidate[]> {
   const url = new URL('https://itunes.apple.com/search');
   url.searchParams.set('term', q);
   url.searchParams.set('entity', entity);
-  url.searchParams.set('limit', '8');
-  url.searchParams.set('lang', 'zh_cn');
+  url.searchParams.set('limit', String(options?.limit ?? 8));
+  if (options?.country) url.searchParams.set('country', options.country);
+  url.searchParams.set('lang', options?.lang ?? 'zh_cn');
 
   const res = await fetch(url.toString(), { next: { revalidate: 3600 } });
   if (!res.ok) return [];
@@ -33,7 +44,9 @@ async function searchItunes(
   }) => {
     const title =
       type === 'music'
-        ? r.collectionName || r.trackName || '未命名'
+        ? entity === 'song'
+          ? r.trackName || r.collectionName || '未命名'
+          : r.collectionName || r.trackName || '未命名'
         : r.trackName || r.collectionName || '未命名';
     const year = r.releaseDate ? Number(r.releaseDate.slice(0, 4)) : undefined;
     return {
@@ -43,13 +56,44 @@ async function searchItunes(
       subtitle: [r.artistName, Number.isFinite(year) ? year : null]
         .filter(Boolean)
         .join(' · '),
-      media_kind: type === 'music' ? 'album' : r.kind === 'tv-episode' ? 'tv' : 'movie',
+      media_kind:
+        type === 'music'
+          ? entity === 'song'
+            ? 'track'
+            : 'album'
+          : r.kind === 'tv-episode'
+            ? 'tv'
+            : 'movie',
       release_year: Number.isFinite(year) ? year : undefined,
-      release_date: r.releaseDate ? r.releaseDate.slice(0, 10) : undefined,
+      release_date: normalizeReleaseDate(r.releaseDate),
       cover_url: upgradeItunesArtwork(r.artworkUrl100),
       creators: r.artistName ? [r.artistName] : undefined,
     };
   });
+}
+
+async function searchMusic(q: string): Promise<SearchCandidate[]> {
+  const hasKana = /[\u3040-\u30ff]/.test(q);
+  const [jpAlbums, jpSongs, usAlbums] = await Promise.all([
+    searchItunes(q, 'album', 'music', { country: 'jp', lang: 'ja_jp', limit: 6 }).catch(() => []),
+    searchItunes(q, 'song', 'music', { country: 'jp', lang: 'ja_jp', limit: 6 }).catch(() => []),
+    searchItunes(q, 'album', 'music', { country: 'us', lang: 'zh_cn', limit: 6 }).catch(() => []),
+  ]);
+
+  const ordered = hasKana
+    ? [...jpAlbums, ...jpSongs, ...usAlbums]
+    : [...usAlbums, ...jpAlbums, ...jpSongs];
+
+  const seen = new Set<string>();
+  const deduped: SearchCandidate[] = [];
+  for (const item of ordered) {
+    const key = `${item.title.trim().toLowerCase()}::${(item.creators?.[0] ?? '').trim().toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+    if (deduped.length >= 10) break;
+  }
+  return deduped;
 }
 
 async function searchTmdb(q: string, apiKey: string): Promise<SearchCandidate[]> {
@@ -86,6 +130,7 @@ async function searchTmdb(q: string, apiKey: string): Promise<SearchCandidate[]>
           .join(' · '),
         media_kind: r.media_type,
         release_year: Number.isFinite(year) ? year : undefined,
+        release_date: normalizeReleaseDate(dateStr),
         cover_url: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
       };
     });
@@ -127,6 +172,7 @@ async function searchGoogleBooks(q: string): Promise<SearchCandidate[]> {
         subtitle: [info.authors?.[0], year].filter(Boolean).join(' · '),
         media_kind: 'book' as const,
         release_year: year && !Number.isNaN(year) ? year : undefined,
+        release_date: normalizeReleaseDate(info.publishedDate),
         cover_url: cover,
         creators: info.authors?.slice(0, 2),
       };
@@ -168,6 +214,7 @@ async function searchBangumiBooks(q: string): Promise<SearchCandidate[]> {
           .join(' · '),
         media_kind: 'book' as const,
         release_year: year && !Number.isNaN(year) ? year : undefined,
+        release_date: normalizeReleaseDate(item.date),
         cover_url:
           item.images?.common ||
           item.images?.large ||
@@ -208,6 +255,7 @@ async function searchAppleBooks(q: string): Promise<SearchCandidate[]> {
         subtitle: [item.artistName, year].filter(Boolean).join(' · '),
         media_kind: 'book' as const,
         release_year: year && !Number.isNaN(year) ? year : undefined,
+        release_date: normalizeReleaseDate(item.releaseDate),
         cover_url: item.artworkUrl100
           ? item.artworkUrl100.replace('100x100bb', '600x600bb')
           : null,
@@ -267,6 +315,7 @@ async function searchOpenLibrary(q: string): Promise<SearchCandidate[]> {
     subtitle: [doc.author_name?.[0], doc.first_publish_year].filter(Boolean).join(' · '),
     media_kind: 'book',
     release_year: doc.first_publish_year,
+    release_date: normalizeReleaseDate(doc.first_publish_year),
     cover_url: doc.cover_i
       ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
       : null,
@@ -331,6 +380,7 @@ async function searchBangumiGames(q: string): Promise<SearchCandidate[]> {
         .join(' · '),
       media_kind: 'game',
       release_year: Number.isFinite(year) ? year : undefined,
+      release_date: normalizeReleaseDate(item.date),
       cover_url: item.images?.common || item.images?.large || item.images?.medium || null,
     };
   });
@@ -365,7 +415,7 @@ export async function GET(req: NextRequest) {
 
   try {
     if (type === 'music') {
-      const results = await searchItunes(q, 'album', 'music');
+      const results = await searchMusic(q);
       return NextResponse.json({ results });
     }
     if (type === 'book') {

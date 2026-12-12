@@ -271,8 +271,10 @@ export function RecordModal({
       release_year: c.release_year,
       creators: c.creators,
     });
-    if (c.type === 'music' && c.release_date && !dateTouched) {
-      setCompletedAt(c.release_date);
+    const defaultDate =
+      c.release_date ?? (c.release_year ? `${c.release_year}-01-01` : null);
+    if (defaultDate && !dateTouched) {
+      setCompletedAt(defaultDate);
     }
     setStep('form');
   }

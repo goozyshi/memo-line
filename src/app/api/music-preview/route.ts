@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     // 1. 优先用 iTunes collectionId 精确查专辑内第一首带试听的音轨
     const numericId = externalId.replace(/^itunes:(?:music:)?/, '');
     if (/^\d+$/.test(numericId)) {
-      for (const country of ['us', 'cn']) {
+      for (const country of ['us', 'jp', 'cn']) {
         const lookupRes = await fetch(
           `https://itunes.apple.com/lookup?id=${numericId}&entity=song&limit=3&country=${country}`,
           { next: { revalidate: 86400 } }
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     // 2. 兜底按标题 + 歌手搜索单曲试听（自动去掉 " - Single" / " - EP" 后缀）
     const cleanQ = q.replace(/\s*-\s*(Single|EP)\b/gi, '').trim();
     if (cleanQ) {
-      for (const country of ['us', 'cn']) {
+      for (const country of ['us', 'jp', 'cn']) {
         const searchRes = await fetch(
           `https://itunes.apple.com/search?term=${encodeURIComponent(cleanQ)}&entity=song&limit=5&country=${country}`,
           { next: { revalidate: 86400 } }
